@@ -48,6 +48,7 @@ ALIASES={"BTC":r"bitcoin(?! cash)|btc","ETH":r"ethereum(?! classic)|ether|eth","
     "LINK":r"chainlink","LTC":r"litecoin","AVAX":r"avalanche","BCH":r"bitcoin cash","TRX":r"tron|trx","XLM":r"stellar","XMR":r"monero","DOT":r"polkadot",
     "UNI":r"uniswap","AAVE":r"aave","SUI":r"sui","TON":r"toncoin","HBAR":r"hedera","SHIB":r"shiba inu","ZEC":r"zcash","ETC":r"ethereum classic","TAO":r"bittensor",
     "HYPE":r"hyperliquid","ENA":r"ethena","ARB":r"arbitrum","OP":r"optimism","BNB":r"bnb|binance coin","NEAR":r"near protocol","PAXG":r"gold","XAUT":r"gold"}
+THIRD_PARTY={"BTC","ETH","PAXG","XAUT"}
 # Capital-letter words in headlines that are not coins.
 NOT_COINS={"AI","US","USA","UK","UN","EU","SEC","ETF","ETFS","CEO","DOJ","FBI","NATO","IRS","FED","DEX","NFT","DAO","API","CFTC","IPO","GDP","CPI","ECB","IMF","NASA","WHO","THE","AND","TOP","NEW","GAS","ONE","ALL","FOR","NOT","ACT"}
 def _rx(pattern,flags=re.I): return re.compile(r"(?<![\w-])(?:"+pattern+r")(?![\w-])",flags)
@@ -119,6 +120,8 @@ def about(items,base,category):
 def assess(items,world,base,category,now):
     """Verdict for one asset: block, size factor and the headlines that explain it."""
     mine=sorted((i for i in about(items,base,category) if now-i["t"]<=DAY),key=lambda i:i["t"],reverse=True)
+    # "Bitcoin wallet provider breached" concerns a company, not Bitcoin itself.
+    if base in THIRD_PARTY: mine=[i for i in mine if not CRITICAL_RX.search(i["title"])]
     score=sum(i["mood"]*.5**((now-i["t"])/(8*3600)) for i in mine)
     critical=[i for i in mine if CRITICAL_RX.search(i["title"])] if category!="Devise" else []
     factor,block,reasons=1.0,False,[]

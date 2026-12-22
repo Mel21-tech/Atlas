@@ -31,6 +31,8 @@ class News(unittest.TestCase):
         self.assertTrue(verdict([],WAR)["block"]);self.assertFalse(verdict([],WAR,"PAXG","Or")["block"])
         self.assertLessEqual(verdict(["Solana ETF approved, price soars to record high"]*2,QUIET)["factor"],1)
         self.assertFalse(N.assess([],N.climate([],[],NOW),"BTC","Crypto",NOW)["known"])
+    def test_company_breach_is_not_bitcoin(self):
+        v=verdict(["Bitcoin wallet provider Casa warns of phishing after customer data breach"],QUIET,"BTC");self.assertFalse(v["block"]);self.assertEqual(v["factor"],1)
     def test_baseline_learns(self):
         # The same violent day is not "extreme" when it is the usual level.
         level=lambda h:N.climate(items(WAR,"monde"),h,NOW)["level"]
