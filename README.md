@@ -1,6 +1,14 @@
-# ATLAS 1.7 • Laboratoire de marché
+# ATLAS 1.8 • Portefeuille de simulation
 
-## Premier essai
+## Portefeuille sur iPad, téléphone ou ordinateur
+
+Dans la page, vérifier les deux cours Kraken et l’heure de Paris puis toucher Démarrer. Le portefeuille BTC et ETH est fictif et commun aux deux actifs. Aucun compte, clé, dépôt ou accès privé. Le stockage local est propre à ce navigateur et ce site. Ne garder qu’un onglet actif. Effacer les données du site ou changer d’appareil peut faire perdre l’historique. Une simulation activée reprend au retour sur la page, sans rejouer les signaux manqués. Les 500 derniers événements sont conservés.
+
+Le moteur examine les deux flux publics toutes les 60 secondes au premier plan. Une décision par bougie de 15 minutes clôturée observée, y compris au démarrage. SMA 10 supérieure à SMA 30 pour détenir la position, sinon sortie. Valeur de chaque achat plafonnée à 25 % du capital au moment de la décision. Prix au dernier échange indiqué dans la bougie courante, frais simulés de 0,40 % par côté. Pas de spread, latence, carnet, fiscalité ni contraintes de taille. Le recul depuis le maximum observé est contrôlé à chaque actualisation active. À 10 %, liquidation fictive et verrouillage. Une perte plus importante est possible. Le seuil ne se réinitialise pas après arrêt simple.
+
+Suspendre laisse les positions ouvertes sans gestion. Arrêter attend deux flux valides pour liquider. En cas de panne, de données décalées ou de navigateur suspendu, aucune nouvelle opération pendant l’interruption. Le journal et la valorisation restent locaux. Réinitialiser efface les données du portefeuille. Ces règles déterministes sont indépendantes de l’IA et des réglages du laboratoire. Pour tester hors ligne, utiliser le laboratoire Fictif, puis les tests Node avec node tests/paper.cjs.
+
+## Premier essai du laboratoire
 Décompresser l’archive. Ouvrir index.html dans un navigateur. Aucun compte requis. Les graphiques initiaux sont fictifs et chaque intervalle a sa propre série indépendante. Sélectionner SMA, RSI ou Cassure pour changer la courbe et le journal. Le CSV est lu localement dans le navigateur. La page autonome peut interroger Kraken directement si le navigateur et le réseau le permettent. La version Python utilise son propre connecteur.
 
 ## Version complète sur Windows

@@ -1,4 +1,4 @@
-<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS 1.6 — Strategy Lab</title><style>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS 1.8 — Strategy Lab</title><style>
 :root{color-scheme:dark;font-family:Inter,system-ui,Arial;background:#080e18;color:#e8f1ff}*{box-sizing:border-box}body{margin:0}header{padding:24px max(24px,6vw);border-bottom:1px solid #26334b;display:flex;justify-content:space-between;align-items:center}h1{font-size:23px;margin:0}small,.muted{color:#91a5bf}main{max-width:1120px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#121c2d;border:1px solid #273952;border-radius:16px;padding:22px}h2{font-size:18px;margin:0 0 15px}label{display:block;color:#aabbd1;font-size:13px;margin:12px 0 6px}input,textarea,button{font:inherit;border-radius:9px;padding:11px;background:#0b1524;color:#fff;border:1px solid #3b506b;width:100%}button{background:#476fff;border:0;cursor:pointer;margin-top:12px;font-weight:650}button:hover{background:#6285ff}textarea{height:100px;resize:vertical}.wide{grid-column:1/-1}pre{max-height:460px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d1f6}svg{width:100%;height:220px;background:#0b1524;border-radius:10px}#status{color:#93b7ff}@media(max-width:700px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
 .card{min-width:0}.tools{display:flex;gap:10px;flex-wrap:wrap}.tools>*{flex:1 1 155px;margin:0}select{font:inherit;background:#0b1524;color:white;border:1px solid #3b506b;border-radius:9px;padding:10px}
 #watch article{border-top:1px solid #30445e;margin-top:22px;padding-top:20px;overflow-wrap:anywhere}#watch a{display:block;color:#a6caff;font-size:18px;font-weight:650;margin:10px 0}#watch small{display:block;margin:6px 0}#watch details{background:#0b1524;border-radius:10px;padding:14px;cursor:pointer}#watch textarea{margin:12px 0}#watch button:not(:first-child){background:#283c56}#watch p{line-height:1.55}#info{color:#81e7cd}
@@ -21,12 +21,56 @@ td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:firs
 #horizons small{display:block;font-weight:400;font-size:11px;margin-top:6px;color:#acc3d4}
 #horizon{display:block;margin:14px 0;line-height:1.55}
 #marketLab select,#marketLab input{font-size:16px;min-height:44px}
-/*END_css*/</style></head><body><header><div><h1>◈ ATLAS <span style="color:#7396ff">1.7</span></h1><small>Quantitative Research Terminal</small></div><small>RECHERCHE · AUCUN ORDRE RÉEL</small></header><main>
+/*END_LAB_css*//*PAPER_css*/
+header{padding:18px 5%;gap:16px}header>small{text-align:right;font-size:11px;letter-spacing:.08em}
+#paper{min-width:0;background:radial-gradient(ellipse at 92% 0,#123e4166,transparent 58%),#0e1929;border:1px solid #25394c;padding:clamp(16px,3vw,32px);border-radius:22px;font-variant-numeric:tabular-nums}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#paper strong{font-size:clamp(32px,6vw,54px);letter-spacing:-.05em;margin:10px 0}
+#pState,#pGain{background:#1b3341;padding:6px 10px;border-radius:20px;font-size:13px;color:#92e7d2}
+#paper small,#paper p,#pLog{font-size:13px;color:#a6bcd1;line-height:1.55}
+.pgrid,.pbuttons,#pAssets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+.pgrid{font-size:12px;color:#a7bacd}.pgrid b{display:block;color:white;margin-top:6px;font-size:15px}
+#pAssets{grid-template-columns:repeat(2,minmax(0,1fr))}
+.passet{border:1px solid #294056;background:#111f32;padding:12px;border-radius:14px}
+#paper svg{height:auto;display:block;margin:10px 0;background:none}
+#paper button{margin:0;padding:13px 3px;background:#1f354c;font-size:14px}
+#paper #pRun{background:#70e7c4;color:#082729}#paper #pStop{background:#402634;color:#ffaba7}#paper button:disabled{opacity:.42}
+#paper details{margin:18px 0;padding:14px 0;border-block:1px solid #253749;font-size:14px}
+#paper h2{margin:0}#paper #pSync{width:auto;padding:9px 13px}
+#pLog{max-height:350px;overflow:auto;margin-top:12px}
+#pLog article{border-top:1px solid #2a394f;padding:12px 0;white-space:pre-line}
+#pLog b{color:#eef5ff}
+@media(max-width:650px){
+#paper small,.pgrid,#paper button{font-size:12px}.pgrid div{display:flex;flex-direction:column;justify-content:space-between}
+#scores,#scores tbody,#scores tr{display:block;white-space:normal}#scores tr:first-child{display:none}
+#scores tr{display:grid;grid-template-columns:1fr 1fr;border:1px solid #294056;border-radius:12px;margin:8px 0;padding:8px}
+#scores td{text-align:left;padding:7px;border:0}#scores td:before{content:attr(data-label);display:block;color:#9eb2cc;font-size:11px}
+#scores td:first-child{color:#7eeac7;font-weight:bold}
+#paper .passet{padding:9px}#paper .passet b{font-size:14px}
+}
+/*END_PAPER_css*/</style></head><body><header><div><h1>◈ ATLAS <span style="color:#7396ff">1.8</span></h1><small>Simulation • BTC et ETH</small></div><small>AUCUN ORDRE RÉEL</small></header><main><!--PAPER_html-->
+<section id="paper" class="wide">
+<div class="prow"><small>PORTEFEUILLE FICTIF</small><span id="pState">En attente</span></div>
+<div class="prow"><strong id="pTotal">100,00 €</strong><b id="pGain">0,00 €</b></div>
+<div class="pgrid"><div>Disponible<b id="pCash"></b></div><div>Investi au cours suivi<b id="pHold"></b></div><div>Frais cumulés<b id="pFees"></b></div></div>
+<div id="pAssets"></div>
+<div class="pbuttons"><button id="pRun">Démarrer</button><button id="pPause">Suspendre</button><button id="pStop">Arrêter</button></div>
+<p id="pStatus" role="status">Connexion à Kraken…</p>
+<small>Simulation locale · 15 min · Heure de Paris. Garde cette page active. Aucun ordre réel.</small>
+<details><summary>Règles et limites de la simulation</summary>
+<p>À chaque nouvelle bougie close observée, achat fictif si la moyenne sur 10 clôtures dépasse celle sur 30, vente sinon. Prix simulé au dernier cours observé de la bougie en cours. Chaque entrée mobilise au plus 25 % de la valeur du portefeuille, frais inclus. Frais hypothétiques de 0,40 % par opération, sans spread ni glissement.</p>
+<p>À 10 % de recul depuis le plus haut observé, sortie simulée des deux actifs et blocage jusqu’à réinitialisation. La perte peut dépasser ce seuil. Suspendre conserve les positions sans déclencher de sortie. Arrêter demande une liquidation fictive dès que les deux flux sont disponibles.</p>
+<p>Actualisation chaque minute au premier plan. Pas de rattrapage des bougies manquées. Sauvegarde dans ce navigateur uniquement. Le laboratoire en dessous est indépendant.</p>
+<button id="pReset">Réinitialiser les 100 € fictifs</button></details>
+<div class="prow"><h2>Journal de simulation</h2><button id="pSync">Actualiser</button></div>
+<div id="pLog"></div>
+</section>
+<!--END_PAPER_html-->
 <section class="card"><h2>Accès sécurisé</h2><label>Jeton ATLAS (conservé uniquement dans cet onglet)</label><input id="token" type="password" autocomplete="off" placeholder="ATLAS_TOKEN"><p class="muted">Le jeton n'est pas enregistré dans le navigateur.</p></section>
 <section class="card"><h2>Données historiques</h2><label>CSV : date,close (dates ISO croissantes)</label><input type="file" id="file" accept=".csv,text/csv"><button onclick="upload()">Importer le CSV</button><p id="status"></p></section>
 <!--LAB_html-->
 <section class="card wide" id="marketLab">
-<small>01 &nbsp; / &nbsp; MARCHÉS &nbsp; • &nbsp; LECTURE SEULE</small><h2>Capital fictif · 100 €</h2>
+<small>LABORATOIRE INDÉPENDANT</small><h2>Test historique · 100 €</h2>
 <div id="horizons"><button id="scalp">Scalping<small>1 min · 5 min max.</small></button><button id="day">Day trading<small>15 min · fin UTC</small></button><button id="swing">Swing<small>4 h · plusieurs jours</small></button></div>
 <small id="horizon"></small>
 <div class="tools"><select id="venue" aria-label="Source"><option>Fictif</option><option>CSV</option><option>Kraken</option><option>MT5</option></select><input id="symbol" aria-label="Symbole"><input id="ohlc" type="file" accept=".csv" aria-label="Fichier OHLCV"><select id="period" aria-label="Intervalle"><option value="1">1 minute</option><option value="15" selected>15 minutes</option><option value="60">1 heure</option><option value="240">4 heures</option><option value="1440">1 jour</option></select><button id="refresh">Actualiser</button></div>
@@ -47,7 +91,7 @@ td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:firs
 <p>Les signaux utilisent les bougies closes. Entrée ou sortie à l’ouverture suivante, liquidation à la dernière clôture. Les coûts sont forfaitaires. Les résultats passés ne garantissent aucun gain.</p>
 <section id="mtPanel" hidden><h2 id="account"></h2><div class="scroll"><table id="positions"></table><h3>Exécutions du compte · 30 jours</h3><table id="deals"></table></div></section>
 </div></section>
-<!--END_html--><section class="card"><h2>Strategy Lab — SMA</h2><label>Moyenne courte</label><input type="number" id="short" value="10" min="2"><label>Moyenne longue</label><input type="number" id="long" value="30" min="3"><label>Frais par ordre (points de base)</label><input type="number" id="fee" value="10" min="0"><button onclick="test()">Lancer le backtest</button><pre id="metrics">Importe un CSV pour commencer.</pre></section>
+<!--END_LAB_html--><section class="card"><h2>Strategy Lab — SMA</h2><label>Moyenne courte</label><input type="number" id="short" value="10" min="2"><label>Moyenne longue</label><input type="number" id="long" value="30" min="3"><label>Frais par ordre (points de base)</label><input type="number" id="fee" value="10" min="0"><button onclick="test()">Lancer le backtest</button><pre id="metrics">Importe un CSV pour commencer.</pre></section>
 <section class="card"><h2>ATLAS Knowledge</h2><label>Question de recherche</label><textarea id="question" placeholder="Explique les limites d'un croisement de moyennes mobiles..."></textarea><button onclick="ask(true)">Rechercher localement</button><button onclick="ask()">Synthèse IA si configurée</button><small>Champ vide pour parcourir les 25 fiches en local. La synthèse configurée transmet la question et les fiches à OpenAI.</small><pre id="answer">L'IA ne consulte pas de données de marché en direct.</pre></section>
 <section class="card wide"><h2>Courbe de capital simulée</h2><svg id="chart" viewBox="0 0 900 220" preserveAspectRatio="none" role="img" aria-label="Courbe de capital"></svg><p class="muted">Moteur pédagogique : exécution au cours de clôture suivant le signal, frais fixes, sans spread ni slippage. Ne pas utiliser pour décider d'ordres réels.</p></section>
 <section class="card wide" id="watch">
@@ -182,7 +226,7 @@ function show(id,text){by(id).textContent=text}
 function table(id,heads,records){
  const el=by(id);el.replaceChildren();
  for(const [i,row] of [heads,...records].entries()){
- const tr=el.insertRow();row.forEach(x=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;tr.append(cell)})
+ const tr=el.insertRow();row.forEach((x,j)=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;if(i)cell.setAttribute("data-label",heads[j]);tr.append(cell)})
  }
 }
 function graph(data,lines=false){
@@ -240,10 +284,10 @@ function horizon(){
 async function publicBars(symbol,minutes){
  if(!['XBTEUR','ETHEUR'].includes(symbol))throw Error('Choisis XBTEUR ou ETHEUR pour la simulation en euros.');
  try{
- const r=await fetch('https://api.kraken.com/0/public/OHLC?pair='+symbol+'&interval='+minutes,{credentials:'omit',signal:AbortSignal.timeout(15000)});
+ const r=await fetch('https://api.kraken.com/0/public/OHLC?pair='+symbol+'&interval='+minutes,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
  const obj=await r.json();if(!r.ok||obj.error.length)throw Error();
  const data=Object.values(obj.result).find(Array.isArray);
- return {rows:data.slice(0,-1).map(b=>[0,1,2,3,4,6].map(i=>Number(b[i])))}
+ return {live:[Number(tail(data)[0]),Number(tail(data)[4])],rows:data.slice(0,-1).map(b=>[0,1,2,3,4,6].map(i=>Number(b[i])))}
  }catch{throw Error('Flux Kraken indisponible dans ce navigateur. Choisis CSV ou Fictif.')}
 }
 async function loadMarket(){
@@ -277,4 +321,126 @@ if(typeof document!=='undefined'){
  for(const id of ['period','symbol','ohlc'])by(id).onchange=()=>{horizon();rows=[];by('results').hidden=true;show('labMsg','Actualise la série.')};
  by('settings').onchange=analyze;selectSource();loadMarket()
 }
-/*END_js*/</script></body></html>
+/*END_LAB_js*/</script><script>/*PAPER_js*/
+'use strict';
+const paperCoins=['BTC','ETH'],paperKey='TradeIA.atlas.paper18',commission=.004;
+function freshPaper(){
+ return {cash:100,units:{BTC:0,ETH:0},fees:0,peak:100,status:'idle',last:0,events:[],marks:{BTC:0,ETH:0},updated:0}
+}
+function paperValue(p){
+ return p.cash+paperCoins.reduce((sum,c)=>sum+p.units[c]*p.marks[c],0)
+}
+function record(p,message,ts=Date.now()){
+ p.events.unshift({message,ts});p.events.length=Math.min(500,p.events.length)
+}
+function paperFeed(raw,now){
+ const a=valid(raw.rows),bar=tail(a),live=raw.live;
+ if(!live||live[0]!==Math.floor(now/900000)*900||live[0]-bar[0]!==900||!Number.isFinite(live[1])||live[1]<=0||
+ a.slice(-30).some((b,i,list)=>i&&b[0]-list[i-1][0]!==900))throw Error('Bougies décalées ou incomplètes');
+ const closes=a.slice(-30).map(b=>b[4]);
+ return {ts:bar[0],price:live[1],bull:mean(closes.slice(-10))>mean(closes),closes}
+}
+function paperTick(input,f,now){
+ const p=JSON.parse(JSON.stringify(input));
+ if(f.BTC.ts!==f.ETH.ts||f.BTC.ts<p.last)throw Error('Horaires incompatibles');
+ for(const c of paperCoins)p.marks[c]=f[c].price;
+ p.updated=now;
+ if(!['run','closing'].includes(p.status))return p;
+ let value=paperValue(p);
+ p.peak=Math.max(value,p.peak);
+ const stop=p.status==='closing',blocked=value<=p.peak*.9;
+ const exit=stop||blocked;
+ if(!exit&&p.last===f.BTC.ts)return p;
+ p.last=f.BTC.ts;
+ for(const c of paperCoins){
+  const px=f[c].price;
+  if(p.units[c]&&(exit||!f[c].bull)){
+   const gross=p.units[c]*px,fee=gross*commission;
+   p.cash+=gross-fee;p.fees+=fee;p.units[c]=0;
+   record(p,'Vente '+c+' · '+euro(gross-fee)+' net à '+euro(px)+' · frais '+euro(fee)+' · '+(blocked?'Limite de recul':stop?'Arrêt demandé':'SMA 10 ≤ SMA 30'),now)
+  }
+ }
+ if(exit){
+  p.status=blocked?'locked':'idle';
+
+  record(p,blocked?'Limite de recul atteinte · simulation bloquée':'Simulation arrêtée · aucune position',now)
+ }else{
+  for(const c of paperCoins){
+   if(!p.units[c]&&f[c].bull){
+    const budget=Math.min(value*.25,p.cash),gross=budget/(1+commission);
+    if(budget<=0)continue;
+    p.cash-=budget;p.fees+=budget-gross;p.units[c]=gross/f[c].price;
+    record(p,'Achat '+c+' · '+euro(budget)+' à '+euro(f[c].price)+' · frais '+euro(budget-gross)+' · SMA 10 > SMA 30',now)
+   }
+  }
+ }
+ return p
+}
+const euro=x=>x.toLocaleString('fr-FR',{style:'currency',currency:'EUR'});
+function startPaperUI(){
+ const paris=t=>new Date(t).toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+ let p,loading=false;
+ const read=()=>JSON.parse(localStorage.getItem(paperKey)||'null')||freshPaper();
+ function save(next){
+  localStorage.setItem(paperKey,JSON.stringify(next));p=next;paint()
+ }
+ function paint(){
+  const v=paperValue(p);
+  show('pTotal',euro(v));show('pGain',(v>=100?'+':'')+euro(v-100));by('pGain').style.color=v>=100?'#8ceccc':'#ff9b94';
+  show('pCash',euro(p.cash));show('pHold',euro(v-p.cash));show('pFees',euro(p.fees));
+  show('pState',({idle:'À l’arrêt',run:'Activée',pause:'Suspendue',closing:'Sortie en attente',locked:'Bloquée'})[p.status]);
+  by('pRun').disabled=!['idle','pause'].includes(p.status);by('pPause').disabled=p.status!=='run';
+  by('pStop').disabled=!['run','pause'].includes(p.status);by('pReset').disabled=!['idle','locked'].includes(p.status);
+  const log=by('pLog');log.replaceChildren();
+  if(!p.events.length)log.textContent='Aucune opération. Démarre la simulation pour suivre les prochaines décisions.';
+  for(const event of p.events){
+   const el=document.createElement('article'),time=document.createElement('b');
+   time.textContent=paris(event.ts);el.append(time,document.createTextNode('\n'+event.message));log.append(el)
+  }
+  for(const c of paperCoins)show('pos'+c,p.units[c]?'Position · '+euro(p.units[c]*p.marks[c]):'Hors position')
+ }
+ function prices(f){
+  for(const c of paperCoins){
+   const a=f[c].closes,min=Math.min(...a),h=Math.max(...a)-min||1;
+   show('price'+c,euro(f[c].price));show('sig'+c,f[c].bull?'SMA 10 > 30':'SMA 10 ≤ 30');
+   by('line'+c).setAttribute('points',a.map((v,i)=>[i*6,39-36*(v-min)/h].join(',')).join(' '));
+  }
+ }
+ async function refresh(){
+  if(loading||document.hidden)return;
+  loading=true;by('pSync').disabled=true;
+  try{
+   const bars=await Promise.all(['XBTEUR','ETHEUR'].map(pair=>publicBars(pair,15)));
+   if(document.hidden)return;
+   const now=Date.now(),f={BTC:paperFeed(bars[0],now),ETH:paperFeed(bars[1],now)};
+   save(paperTick(read(),f,now));prices(f);
+   show('pStatus','Kraken · '+paris(now)+' · Actualisation chaque minute')
+  }catch{
+   show('pStatus','Actualisation impossible. Dernière valorisation conservée'+(p.updated?' du '+paris(p.updated):'')+'. Opérations suspendues jusqu’au retour des deux flux et du stockage.')
+  }finally{loading=false;by('pSync').disabled=false}
+ }
+ function change(state){
+  try{
+   const next=read();
+   if(state==='reset'){
+    if(['idle','locked'].includes(next.status)&&confirm('Effacer le journal et repartir avec 100 € fictifs ?'))save(freshPaper());
+    return
+   }
+   if(!({run:['idle','pause'],pause:['run'],closing:['run','pause']})[state].includes(next.status))return;
+   next.status=state;record(next,({run:'Simulation activée',pause:'Pause · positions conservées',closing:'Arrêt demandé'})[state]);
+   save(next);refresh()
+  }catch{show('pStatus','Stockage local indisponible. Simulation interrompue.')}
+ }
+ for(const c of paperCoins){
+  const el=document.createElement('div');el.className='passet';
+  el.innerHTML='<small>'+c+' / EUR</small><h3 id="price'+c+'">—</h3><svg viewBox="0 0 174 42" aria-label="30 dernières clôtures"><polyline id="line'+c+'" fill="none" stroke="'+(c==='BTC'?'#75e7c3':'#99b3ff')+'" stroke-width="2"/></svg><small id="sig'+c+'"></small><br><b id="pos'+c+'"></b>';
+  by('pAssets').append(el)
+ }
+ try{p=read();paint()}catch{show('pStatus','Sauvegarde inaccessible. Autorise le stockage local.');return}
+ for(const [id,state] of Object.entries({pRun:'run',pPause:'pause',pStop:'closing',pReset:'reset'}))by(id).onclick=()=>change(state);
+ by('pSync').onclick=refresh;
+ window.addEventListener('storage',e=>{if(e.key===paperKey){p=read();paint()}});
+ document.addEventListener('visibilitychange',refresh);setInterval(refresh,60000);refresh()
+}
+if(typeof window!=='undefined')startPaperUI()
+/*END_PAPER_js*/</script></body></html>

@@ -20,6 +20,9 @@ app/lab.html
 app/lab.js
 app/main.py
 app/market.py
+app/paper.css
+app/paper.html
+app/paper.js
 app/sources.json
 app/watch.py
 build.py
@@ -28,6 +31,7 @@ data/example_SYNTHETIC.csv
 index.html
 requirements.txt
 tests/lab.cjs
+tests/paper.cjs
 tests/test_analysis.py
 tests/test_engine.py
 tests/test_knowledge.py

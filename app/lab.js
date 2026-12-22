@@ -53,7 +53,7 @@ function show(id,text){by(id).textContent=text}
 function table(id,heads,records){
  const el=by(id);el.replaceChildren();
  for(const [i,row] of [heads,...records].entries()){
- const tr=el.insertRow();row.forEach(x=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;tr.append(cell)})
+ const tr=el.insertRow();row.forEach((x,j)=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;if(i)cell.setAttribute("data-label",heads[j]);tr.append(cell)})
  }
 }
 function graph(data,lines=false){
@@ -111,10 +111,10 @@ function horizon(){
 async function publicBars(symbol,minutes){
  if(!['XBTEUR','ETHEUR'].includes(symbol))throw Error('Choisis XBTEUR ou ETHEUR pour la simulation en euros.');
  try{
- const r=await fetch('https://api.kraken.com/0/public/OHLC?pair='+symbol+'&interval='+minutes,{credentials:'omit',signal:AbortSignal.timeout(15000)});
+ const r=await fetch('https://api.kraken.com/0/public/OHLC?pair='+symbol+'&interval='+minutes,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000)});
  const obj=await r.json();if(!r.ok||obj.error.length)throw Error();
  const data=Object.values(obj.result).find(Array.isArray);
- return {rows:data.slice(0,-1).map(b=>[0,1,2,3,4,6].map(i=>Number(b[i])))}
+ return {live:[Number(tail(data)[0]),Number(tail(data)[4])],rows:data.slice(0,-1).map(b=>[0,1,2,3,4,6].map(i=>Number(b[i])))}
  }catch{throw Error('Flux Kraken indisponible dans ce navigateur. Choisis CSV ou Fictif.')}
 }
 async function loadMarket(){
