@@ -1,0 +1,250 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS 1.6 — Strategy Lab</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial;background:#080e18;color:#e8f1ff}*{box-sizing:border-box}body{margin:0}header{padding:24px max(24px,6vw);border-bottom:1px solid #26334b;display:flex;justify-content:space-between;align-items:center}h1{font-size:23px;margin:0}small,.muted{color:#91a5bf}main{max-width:1120px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#121c2d;border:1px solid #273952;border-radius:16px;padding:22px}h2{font-size:18px;margin:0 0 15px}label{display:block;color:#aabbd1;font-size:13px;margin:12px 0 6px}input,textarea,button{font:inherit;border-radius:9px;padding:11px;background:#0b1524;color:#fff;border:1px solid #3b506b;width:100%}button{background:#476fff;border:0;cursor:pointer;margin-top:12px;font-weight:650}button:hover{background:#6285ff}textarea{height:100px;resize:vertical}.wide{grid-column:1/-1}pre{max-height:460px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d1f6}svg{width:100%;height:220px;background:#0b1524;border-radius:10px}#status{color:#93b7ff}@media(max-width:700px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
+.card{min-width:0}.tools{display:flex;gap:10px;flex-wrap:wrap}.tools>*{flex:1 1 155px;margin:0}select{font:inherit;background:#0b1524;color:white;border:1px solid #3b506b;border-radius:9px;padding:10px}
+#watch article{border-top:1px solid #30445e;margin-top:22px;padding-top:20px;overflow-wrap:anywhere}#watch a{display:block;color:#a6caff;font-size:18px;font-weight:650;margin:10px 0}#watch small{display:block;margin:6px 0}#watch details{background:#0b1524;border-radius:10px;padding:14px;cursor:pointer}#watch textarea{margin:12px 0}#watch button:not(:first-child){background:#283c56}#watch p{line-height:1.55}#info{color:#81e7cd}
+.analysis{background:#0b1524;border:1px solid #264958;border-radius:12px;padding:16px;margin:14px 0}.analysis h4{color:#81e7cd;margin:12px 0}.analysis blockquote{margin:12px 0;border-left:3px solid #81e7cd;padding-left:14px;color:#b9c9df}
+/*LAB_css*/
+[hidden]{display:none!important}body{background:radial-gradient(ellipse at 75% 0,#102638 0,transparent 58%),#080e18}
+#marketLab{background:#0d1928;min-width:0}#marketLab h2{font-size:clamp(22px,3vw,34px);letter-spacing:-.04em;margin:8px 0 20px}
+#marketLab>small,#results>small,#labMsg{color:#61e4bc}#marketLab p{font-size:14px;line-height:1.55;color:#b1c2d4}
+#marketLab button{background:#6ce5bf;color:#072923}#marketLab label{flex:1 1 124px}#settings select,#settings input{display:block;width:100%;margin-top:7px}
+#marketLab svg{margin:18px 0;height:auto}#facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:8px}
+#facts div{background:#15263a;border-radius:10px;padding:14px;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+#facts small{display:block;font-size:12px;margin-bottom:8px;font-weight:400}#marketLab #flags{color:#f3be78;margin-bottom:34px}
+.scroll{overflow:auto;max-height:400px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:first-child,th:first-child{text-align:left}th{color:#94afc8}summary{cursor:pointer}#marketLab #labMsg{color:#81e7cd;overflow-wrap:anywhere}
+@media(max-width:600px){main{padding:14px 10px}.card{padding:15px}#facts{grid-template-columns:1fr 1fr}#facts div{font-size:13px;padding:10px}header{gap:15px}header small{font-size:10px}}
+/*END_css*/</style></head><body><header><div><h1>◈ ATLAS <span style="color:#7396ff">1.6</span></h1><small>Quantitative Research Terminal</small></div><small>RECHERCHE · AUCUN ORDRE RÉEL</small></header><main>
+<section class="card"><h2>Accès sécurisé</h2><label>Jeton ATLAS (conservé uniquement dans cet onglet)</label><input id="token" type="password" autocomplete="off" placeholder="ATLAS_TOKEN"><p class="muted">Le jeton n'est pas enregistré dans le navigateur.</p></section>
+<section class="card"><h2>Données historiques</h2><label>CSV : date,close (dates ISO croissantes)</label><input type="file" id="file" accept=".csv,text/csv"><button onclick="upload()">Importer le CSV</button><p id="status"></p></section>
+<!--LAB_html-->
+<section class="card wide" id="marketLab">
+<small>01 &nbsp; / &nbsp; MARCHÉS &nbsp; • &nbsp; LECTURE SEULE</small><h2>Analyse de marché</h2>
+<div class="tools"><select id="venue" aria-label="Source"><option>Fictif</option><option>CSV</option><option>Kraken</option><option>MT5</option></select><input id="symbol" aria-label="Symbole"><input id="ohlc" type="file" accept=".csv" aria-label="Fichier OHLCV"><select id="period" aria-label="Intervalle"><option value="15">15 minutes</option><option value="60" selected>1 heure</option><option value="240">4 heures</option><option value="1440">1 jour</option></select><button id="refresh">Actualiser</button></div>
+<p id="labMsg" role="status"></p>
+<div id="settings" class="tools">
+<label>Stratégie<select id="strategy"><option>SMA</option><option>RSI</option><option>Cassure</option></select></label>
+<label>SMA courte<input id="ma1" type="number" value="10"></label><label>SMA longue<input id="ma2" type="number" value="30"></label>
+<label>Coût / ordre (pb)<input id="bps" type="number" value="10"></label><label>Exposition (%)<input id="allocation" type="number" value="50"></label><label>Arrêt sur recul (%)<input id="cut" type="number" value="10"></label>
+</div>
+<div id="results" hidden>
+<svg id="pricePlot" viewBox="0 0 1070 290" aria-label="80 dernières bougies"></svg>
+<div id="facts"></div><p id="flags"></p>
+<small>02 &nbsp; / &nbsp; LABORATOIRE</small><h2>Comparaison des stratégies</h2>
+<p>Capital fictif de 10 000 unités par période. Test sur les 30 % finaux. La ligne Indice conserve le même actif sans arrêt anticipé.</p>
+<div class="scroll"><table id="scores"></table></div>
+<h3 id="report"></h3><svg id="equityPlot" viewBox="0 0 1070 290" aria-label="Capital simulé"></svg>
+<details><summary>Journal des opérations simulées</summary><div class="scroll"><table id="trades"></table></div></details>
+<p>Les signaux utilisent les bougies closes. Entrée ou sortie à l’ouverture suivante, liquidation à la dernière clôture. Les coûts sont forfaitaires. Les résultats passés ne garantissent aucun gain.</p>
+<section id="mtPanel" hidden><h2 id="account"></h2><div class="scroll"><table id="positions"></table><h3>Exécutions du compte · 30 jours</h3><table id="deals"></table></div></section>
+</div></section>
+<!--END_html--><section class="card"><h2>Strategy Lab — SMA</h2><label>Moyenne courte</label><input type="number" id="short" value="10" min="2"><label>Moyenne longue</label><input type="number" id="long" value="30" min="3"><label>Frais par ordre (points de base)</label><input type="number" id="fee" value="10" min="0"><button onclick="test()">Lancer le backtest</button><pre id="metrics">Importe un CSV pour commencer.</pre></section>
+<section class="card"><h2>ATLAS Knowledge</h2><label>Question de recherche</label><textarea id="question" placeholder="Explique les limites d'un croisement de moyennes mobiles..."></textarea><button onclick="ask(true)">Rechercher localement</button><button onclick="ask()">Synthèse IA si configurée</button><small>Champ vide pour parcourir les 25 fiches en local. La synthèse configurée transmet la question et les fiches à OpenAI.</small><pre id="answer">L'IA ne consulte pas de données de marché en direct.</pre></section>
+<section class="card wide"><h2>Courbe de capital simulée</h2><svg id="chart" viewBox="0 0 900 220" preserveAspectRatio="none" role="img" aria-label="Courbe de capital"></svg><p class="muted">Moteur pédagogique : exécution au cours de clôture suivant le signal, frais fixes, sans spread ni slippage. Ne pas utiliser pour décider d'ordres réels.</p></section>
+<section class="card wide" id="watch">
+<h2>Veille documentaire <small>• 1.6</small></h2>
+<p class="muted">BCE et Fed · Titres et extraits des flux officiels. Seules tes notes relues enrichissent les réponses.</p>
+<div class="tools"><select id="state"><option value="pending">À examiner</option><option value="accepted">Relues</option><option value="rejected">Écartées</option></select>
+<input type="search" id="filter" maxlength="150" placeholder="Titre, source ou note">
+<button onclick="loadWatch(0)">Afficher la veille</button></div>
+<p id="info" role="status"></p><div id="runs"></div><div id="entries"></div>
+<div class="tools"><button hidden id="prev" onclick="loadWatch(page-1)">Précédent</button><button hidden id="next" onclick="loadWatch(page+1)">Suivant</button></div>
+</section>
+</main><script>
+const $=id=>document.getElementById(id);async function api(url,body,isFile=false){const headers={'X-Atlas-Token':$('token').value};if(!isFile)headers['Content-Type']='application/json';const r=await fetch(url,{method:'POST',headers,body:isFile?body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.detail||'Erreur API');return d}
+async function upload(){try{const f=$('file').files[0];if(!f)throw Error('Choisir un fichier');const fd=new FormData();fd.append('file',f);const r=await api('/api/upload',fd,true);$('status').textContent=`${r.rows} lignes : ${r.first} → ${r.last}`}catch(e){$('status').textContent=e.message}}
+async function test(){try{const d=await api('/api/backtest',{short:+$('short').value,long:+$('long').value,fee_bps:+$('fee').value});$('metrics').textContent=`Capital final : ${d.final_equity.toFixed(2)} €\nPerformance : ${d.return_pct}%\nDrawdown max : ${d.max_drawdown_pct}%\nOrdres : ${d.trade_count}`;const a=d.equity,min=Math.min(...a),max=Math.max(...a),span=max-min||1,points=a.map((v,i)=>`${i/(a.length-1)*900},${205-(v-min)/span*190}`).join(' ');$('chart').innerHTML=`<polyline points="${points}" fill="none" stroke="#6e9aff" stroke-width="2.5"/>`}catch(e){$('metrics').textContent=e.message}}
+async function ask(local=false){try{$('answer').textContent='Analyse en cours...';const d=await api(local?'/api/knowledge':'/api/ask',{question:$('question').value});$('answer').replaceChildren();for(const line of d.answer.split('\n')){let el=document.createElement(line.startsWith('https://')?'a':'span');el.textContent=line+'\n';if(el.tagName==='A'){el.href=line;el.rel='noopener noreferrer';el.target='_blank';el.style.color='#93b7ff'}$('answer').append(el)}}catch(e){$('answer').textContent=e.message}}
+let page=0;
+function put(parent,tag,txt){
+ const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el
+}
+async function loadWatch(n){
+ $('entries').replaceChildren();$('runs').replaceChildren();$('info').textContent='Chargement…';
+ $('next').hidden=$('prev').hidden=true;
+ try{
+ const d=await api('/api/watch',{q:$('filter').value,state:$('state').value,page:n});
+ page=n;$('next').hidden=!d.more;$('prev').hidden=!page;
+ $('info').textContent=(d.counts.pending||0)+' à examiner · '+(d.counts.accepted||0)+' relues · '+(d.counts.rejected||0)+' écartées';
+ const u=d.quota;
+ put($('runs'),'p',(d.configured?'Analyse automatique configurée':'Analyse automatique non configurée')+' · Appels IA réservés UTC · '+u.day+'/'+u.daily+' aujourd’hui · '+u.month+'/'+u.monthly+' ce mois');
+ if(!d.runs.length)put($('runs'),'p','Aucune collecte enregistrée. Voir le guide de lancement.');
+ for(const r of d.runs)put($('runs'),'small',r.source+' · '+r.at.slice(0,16).replace('T',' ')+' UTC · '+r.result);
+ if(!d.items.length)put($('entries'),'p','Aucune publication pour cette sélection.');
+ for(const item of d.items){
+ const card=put($('entries'),'article','');
+ put(card,'small','V'+item.id+'  /  '+item.source+'  /  '+(item.published||'Date non renseignée'));
+ const link=put(card,'a',item.title);link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';
+ if(item.previous)put(card,'p','Nouvelle version de V'+item.previous);
+ if(item.newer)put(card,'p','Version remplacée par V'+item.newer+' · exclue des réponses');
+ put(card,'p',item.summary||'Ouvre la publication pour lire le texte.');
+ const a=item.analysis;
+ if(a && !item.newer){
+ const panel=put(card,'section','');panel.className='analysis';
+ put(panel,'small','ANALYSE IA · '+a.status+' · '+a.at.slice(0,16).replace('T',' ')+' UTC');
+ if(a.mode)put(panel,'small',a.mode+' · '+a.chars+' caractères · '+a.model);
+ if(a.draft){
+ const v=a.draft;
+ put(panel,'h4','Brouillon • confiance déclarée '+v.confiance);
+ put(panel,'p',v.resume);
+ put(panel,'blockquote',v.extrait);
+ put(panel,'p','Limites — '+v.limite);
+ if(!v.comparaisons.length)put(panel,'small','Aucune fiche comparable identifiée.');
+ for(const x of v.comparaisons){
+ const c=a.cards.find(c=>c.id===x.fiche);
+ put(panel,'h4',x.relation.toUpperCase()+' · '+x.fiche+' · '+c.title);
+ put(panel,'p',x.motif);
+ put(panel,'small','Fiche initiale • '+c.status+' · '+c.claim+' '+c.limit);
+ }
+ }else if(a.status!=='lecture' && item.state==='pending'){
+ const retry=put(panel,'button','Remettre en file pour le prochain passage');
+ retry.onclick=async()=>{try{await api('/api/retry',{id:item.id});await loadWatch(page)}catch(e){retry.textContent=e.message}}
+ }
+ }else if(!item.newer && item.state==='pending'){put(card,'small','Aucun brouillon disponible pour le moment.')}
+ const box=put(card,'details','');put(box,'summary','Comparer aux fiches proches ('+item.related.length+')');
+ put(box,'small','Correspondances lexicales uniquement. Compare les dates, les échantillons, les résultats et les limites.');
+ for(const c of item.related){put(box,'h4',c.id+' · '+c.status+' · '+c.title);put(box,'p',c.claim+' '+c.limit)}
+ const note=put(card,'textarea','');note.maxLength=1500;note.value=item.note;note.placeholder='Après lecture, indique ce que la source confirme ou contredit et les limites du résultat.';
+ const bar=put(card,'div','');bar.className='tools';
+ const err=put(card,'p','');
+ for(const [state,title] of [['accepted','Intégrer ma note'],['rejected','Écarter'],['pending','Rouvrir']]){
+ if(state===item.state&&state!=='accepted')continue;
+ const b=put(bar,'button',title);b.onclick=async()=>{b.disabled=true;try{
+ await api('/api/review',{id:item.id,state,note:note.value});await loadWatch(page)
+ }catch(e){err.textContent=e.message;b.disabled=false}}
+ }
+ }
+ }catch(e){$('info').textContent=e.message}
+}
+$('state').onchange=()=>loadWatch(0);
+</script><script>/*LAB_js*/
+'use strict';
+const by=id=>document.getElementById(id),tail=a=>a[a.length-1],mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+const fmt=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:5}),pct=x=>(100*x).toFixed(2)+' %';
+function valid(a){
+ if(a.length<120||a.length>20000)throw Error('Prévoir 120 à 20 000 bougies.');
+ let prev=0;
+ for(const [t,o,h,l,c,v] of a){
+  if(![t,o,h,l,c,v].every(Number.isFinite)||!(t>prev&&t<=Date.now()/1000&&l>0&&l<=Math.min(o,c)&&h>=Math.max(o,c)&&v>=0))throw Error('Vérifier dates UTC croissantes, prix OHLC et volumes.');
+  prev=t
+ }
+ return a
+}
+function sample(minutes){
+ let seed=minutes+1,rand=()=>((seed=seed*16807%2147483647)/2147483647),c=100;
+ return Array.from({length:620},(_,i)=>{
+ const o=c;c*=1+.002*Math.sin(i/17)+.019*(rand()-.49);
+ return [Date.UTC(2026,0,1)/1000+(i-620)*minutes*60,o,Math.max(o,c)+rand(),Math.min(o,c)-rand(),c,100+rand()*500]
+ })
+}
+function smooth(a,n,w=2/(n+1)){
+ let x;return a.map((v,i)=>i<n-1?null:x=i===n-1?mean(a.slice(0,n)):x+w*(v-x))
+}
+function metrics(a,fast,slow){
+ const c=a.map(b=>b[4]),e12=smooth(c,12),e26=smooth(c,26),m=e26.map((v,i)=>e12[i]-v).slice(25);
+ const diff=c.slice(1).map((v,i)=>v-c[i]),gain=smooth(diff.map(v=>Math.max(v,0)),14,1/14),loss=smooth(diff.map(v=>Math.max(-v,0)),14,1/14);
+ const atr=smooth(a.slice(1).map((b,i)=>Math.max(b[2]-b[3],Math.abs(b[2]-c[i]),Math.abs(b[3]-c[i]))),14,1/14);
+ const signal=smooth(m,9);return a.map(([t,o,h,l,p,v],i)=>{
+ if(i<Math.max(slow-1,34))return null;
+ const window=a.slice(i-20,i),lo=Math.min(...window.map(b=>b[3])),hi=Math.max(...window.map(b=>b[2])),vol=mean(window.map(b=>b[5])),g=gain[i-1],d=loss[i-1];
+ return {fast:mean(c.slice(i-fast+1,i+1)),slow:mean(c.slice(i-slow+1,i+1)),rsi:g+d?100*g/(g+d):50,atr:atr[i-1],lo,hi,volume:vol?v/vol:null,
+ fvg:l>a[i-2][2]?'Haussier':h<a[i-2][3]?'Baissier':'Absent',bos:p>hi?'Haussier':p<lo?'Baissier':'Absent',macd:m[i-25]}
+ }).map((point,i)=>point&&({...point,signal:signal[i-25]}))
+}
+function simulate(a,z,mode,start,end,fee,exposure,limit){
+ let cash=10000,units=0,peak=cash,dd=0,halt=false,ledger=[],curve=[];
+ for(let i=start;i<end;i++){
+ const [t,o,,,p]=a[i],s=z[i-1],prev=a[i-1][4];
+ const want=!halt&&(mode==='Indice'||(mode==='SMA'?s.fast>s.slow:mode==='RSI'?(units?s.rsi<55:s.rsi<30):(units?prev>=s.lo:prev>s.hi)));
+ function sell(px,reason){cash+=units*px*(1-fee);units=0;ledger.push([t,reason,px,cash])}
+ if(units&&!want)sell(o,halt?'Arrêt simulé':'Vente');
+ else if(!units&&want){units=cash*exposure/(o*(1+fee));cash*=1-exposure;ledger.push([t,'Achat',o,cash+units*o])}
+ if(i===end-1&&units)sell(p,'Fin · clôture');
+ const eq=cash+units*p;peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak);curve.push(eq);
+ if(dd>=limit&&mode!=='Indice')halt=true
+ }
+ return {net:tail(curve)/10000-1,dd,halt,ledger,curve}
+}
+let rows=[],label='',account=null,period=60;
+const date=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
+function show(id,text){by(id).textContent=text}
+function table(id,heads,records){
+ const el=by(id);el.replaceChildren();
+ for(const [i,row] of [heads,...records].entries()){
+ const tr=el.insertRow();row.forEach(x=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;tr.append(cell)})
+ }
+}
+function graph(data,lines=false){
+ const w=940,H=290,n=data.length,bw=w/n,up='#61e4bc',down='#ff887b';
+ const max=Math.max(...data.map(x=>lines?x:x[2])),min=Math.min(...data.map(x=>lines?x:x[3])),y=p=>245-220*(p-min)/(max-min||1);
+ let svg='';
+ for(let i=0;i<5;i++){const py=25+i*55;svg+='<path d="M0 '+py+'H940" stroke="#223047"/><text x="950" y="'+(py+5)+'" fill="#8da7bd" font-size="15">'+fmt(max-(max-min)*i/4)+'</text>'}
+ if(lines)svg+='<polyline stroke="'+up+'" stroke-width="2.6" fill="none" points="'+data.map((v,i)=>i*bw+','+y(v)).join(' ')+'"/>';
+ else data.forEach(([t,o,h,l,c],i)=>{
+ const x=(i+.5)*bw,color=c>=o?up:down;
+ svg+='<g stroke="'+color+'"><title>'+date(t)+' UTC · O '+fmt(o)+' H '+fmt(h)+' B '+fmt(l)+' C '+fmt(c)+'</title><path d="M'+x+' '+y(l)+'V'+y(h)+'"/><path stroke-width="'+bw*.67+'" d="M'+x+' '+y(o)+'V'+(y(c)===y(o)?y(c)+1:y(c))+'"/></g>';
+ if(i%20===0)svg+='<text x="'+i*bw+'" y="276" fill="#91aacf" font-size="15">'+date(t).slice(5)+'</text>'
+ });
+ by(lines?'equityPlot':'pricePlot').innerHTML=svg
+}
+function analyze(){
+ if(!rows.length)return;
+ const a=rows,[f,s,cost,exp,risk]=['ma1','ma2','bps','allocation','cut'].map(id=>by(id).valueAsNumber);
+ if(!(Number.isInteger(f)&&Number.isInteger(s)&&2<=f&&f<s&&s<=60&&cost>=0&&cost<=500&&exp>=1&&exp<=100&&risk>=1&&risk<=100)){
+ show('labMsg','Paramètres invalides. Moyennes entières de 2 à 60, courte < longue, frais 0–500 et pourcentages 1–100.');by('results').hidden=true;return}
+ show('labMsg',label+'  /  '+a.length+' bougies  ·  dernière ouverture '+date(tail(a)[0])+' UTC');
+ by('results').hidden=false;
+ const z=metrics(a,f,s),k=tail(z),p=tail(a)[4],split=Math.floor(a.length*.7);
+ const warnings=[];
+ if(k.volume===null||k.volume<.5)warnings.push('Volume faible ou non mesurable');
+ if(k.atr/p>.03)warnings.push('ATR supérieur à 3 %');
+ if(a.some((b,i)=>i&&b[0]-a[i-1][0]!==period*60))warnings.push('Intervalles irréguliers ou séances fermées');
+ if(Date.now()/1000-tail(a)[0]>period*180)warnings.push('Données historiques ou retardées');
+ show('flags',warnings.join(' · ')||'Aucune alerte selon les seuils expérimentaux');
+ by('facts').replaceChildren();
+ for(const [name,value] of [['Clôture',fmt(p)],['Tendance SMA',k.fast===k.slow?'Neutre':k.fast>k.slow?'Haussière':'Baissière'],['RSI · 14',k.rsi.toFixed(1)],['ATR / cours',pct(k.atr/p)],['SMA '+f+' / '+s,fmt(k.fast)+' / '+fmt(k.slow)],['MACD / signal',fmt(k.macd)+' / '+fmt(k.signal)],['Support / résistance',fmt(k.lo)+' / '+fmt(k.hi)],['Volume / moy. 20',k.volume===null?'N/D':k.volume.toFixed(2)+' ×'],['FVG · expérimental',k.fvg],['BOS · expérimental',k.bos]]){
+ const el=document.createElement('div');const small=document.createElement('small');small.textContent=name;el.append(small,document.createTextNode(value));by('facts').append(el)}
+ graph(a.slice(-80));
+ const modes=['SMA','RSI','Cassure','Indice'],mode=by('strategy').value;
+ const run=(m,start,end,b)=>simulate(a,z,m,start,end,b/10000,exp/100,risk/100);
+ const res=run(mode,split,a.length,cost);
+ table('scores',['Méthode','Début','Test final','Coûts × 2','Recul max.','Ordres'],modes.map(m=>{
+ const r=run(m,split,a.length,cost);return [m,pct(run(m,60,split,cost).net),pct(r.net),pct(run(m,split,a.length,cost*2).net),pct(r.dd),r.ledger.length]}));
+ graph(res.curve,true);
+ show('report',mode+' · '+date(a[split][0])+' UTC → '+fmt(tail(res.curve))+' unités'+(res.halt?' · seuil de recul atteint':''));
+ table('trades',['Ouverture bougie UTC','Action','Prix','Capital après opération'],res.ledger.map(([t,side,px,e])=>[date(t),side,fmt(px),fmt(e)]));
+ by('mtPanel').hidden=!account;
+ if(account){
+ show('account','Démo · Solde '+fmt(account.balance)+' · Valeur '+fmt(account.equity)+' '+account.currency);
+ table('positions',['Position','Volume','Résultat ouvert'],account.positions);
+ table('deals',['UTC','Actif','Sens','Lots','Prix','Net exécution'],account.deals.map(([t,...rest])=>[date(t),...rest]).reverse())}
+}
+async function loadMarket(){
+ const venue=by('venue').value,sym=by('symbol').value.trim(),button=by('refresh');
+ button.disabled=true;rows=[];account=null;by('results').hidden=true;show('labMsg','Lecture…');
+ try{
+ period=+by('period').value;
+ if(venue==='Fictif'){rows=valid(sample(period));label='SIMULATION · série fictive '+period+' min'}
+ else if(venue==='CSV'){
+ const file=by('ohlc').files[0];if(!file||file.size>4000000)throw Error('Choisir un fichier CSV de moins de 4 Mo.');
+ const [head,...lines]=(await file.text()).trim().split(/\r?\n/);
+ if(head.trim().toLowerCase()!=='date,open,high,low,close,volume')throw Error('En-tête attendu : date,open,high,low,close,volume');
+ rows=valid(lines.map(line=>{const [d,...v]=line.split(',');if(v.length!==5||v.some(x=>!x.trim())||!(/^\d{4}-\d\d-\d\d$/.test(d)||/Z$/.test(d)))throw Error('Date ISO UTC ou colonnes invalides');return [Date.parse(d)/1000,...v.map(Number)]}));label='CSV · '+file.name
+ }else{
+ if(!document.getElementById('token'))throw Error('Ouvre la version Python pour les flux connectés.');
+ const data=await api('/api/market',{venue,symbol:sym,minutes:period});rows=valid(data.rows);account=data.account;label=venue+' · '+sym+' · '+period+' min'+(account?' · volumes de ticks':'')}
+ analyze()
+ }catch(e){show('labMsg',e.message)}finally{button.disabled=false}
+}
+function selectSource(){
+ const v=by('venue').value;
+ by('symbol').hidden=!['MT5','Kraken'].includes(v);by('ohlc').hidden=v!=='CSV';
+ by('symbol').value=v==='MT5'?'EURUSD':'XBTUSD';
+ by('results').hidden=true;rows=[];show('labMsg','Choisis les paramètres puis actualise.')
+}
+if(typeof document!=='undefined'){
+ by('venue').onchange=selectSource;by('refresh').onclick=loadMarket;
+ for(const id of ['period','symbol','ohlc'])by(id).onchange=()=>{rows=[];by('results').hidden=true;show('labMsg','Actualise la série.')};
+ by('settings').onchange=analyze;selectSource();loadMarket()
+}
+/*END_js*/</script></body></html>

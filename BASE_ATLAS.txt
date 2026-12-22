@@ -1,0 +1,195 @@
+ATLAS • 22 décembre 2026 • Études et protocoles de recherche
+Les titres marqués Trompeur sont des affirmations à rejeter. Pour les hypothèses, les sources donnent le contexte méthodologique. Tous les tests proposés sont à réaliser.
+
+K01 • Étude • Figures graphiques et Price Action
+Lo, Mamaysky et Wang ont codé des formes sur actions américaines de 1962 à 1996. Certaines distributions conditionnelles diffèrent.
+Limite — Une différence de distribution ne chiffre aucun gain net actuel.
+Test proposé — Fixer les seuils et la date de confirmation avant de comparer aux mêmes actifs et jours sans figure.
+[1] Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation
+https://www.nber.org/papers/w7613
+
+K02 • Documenté • Volumes de change OTC
+La BRI agrège des transactions de change de gré à gré sur une période d’enquête.
+Limite — Le volume de ticks d’un courtier ne représente pas ce total mondial.
+Test proposé — Conserver fournisseur, type de volume et séance. Comparer les signaux sur deux flux indépendants.
+[2] Global FX trading hits $9.6 trillion per day in April 2025 and OTC interest rate derivatives surge to $7.9 trillion: Triennial Survey | Bank for International Settlements
+https://www.bis.org/media-releases/20250930-global-fx-trading-hits-96-trillion-day-april-2025-and-otc-interest-rate-derivatives-surge-79
+[20] copy_rates_range - Python Integration - MQL5 Reference
+https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py
+
+K03 • Étude • Liquidité et déséquilibre du carnet
+Sur 50 actions américaines, Cont et ses coauteurs relient les variations à court terme au déséquilibre des ordres au meilleur prix.
+Limite — Relation contemporaine. Des bougies ne restituent ni annulations ni priorité dans la file.
+Test proposé — Estimer séparément impact instantané et prévision retardée. Inclure spread et latence.
+[3] The Price Impact of Order Book Events
+https://arxiv.org/abs/1011.6402
+
+K04 • Étude • ML et primes de risque
+Gu, Kelly et Xiu comparent des modèles pour estimer des primes de risque sur actions.
+Limite — Une meilleure prévision dans leur panel ne valide aucun robot intrajournalier.
+Test proposé — Comparer régression régularisée et arbres sur dates identiques. Réajuster normalisation et paramètres dans chaque fenêtre passée.
+[4] Empirical Asset Pricing via Machine Learning
+https://www.nber.org/papers/w25398
+[12] TimeSeriesSplit — scikit-learn 1.9.0 documentation - sklearn
+https://sklearn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html
+
+K05 • Trompeur • MT5 — order_check garantit une exécution
+Ce contrôle préalable évalue notamment les fonds. Un résultat favorable ne garantit aucune exécution.
+Limite — Une demande, un ordre, une exécution et une position sont des objets distincts.
+Test proposé — Rejouer un refus et deux exécutions partielles fictives. Ne modifier le portefeuille que sur exécutions confirmées.
+[5] order_check - MetaTrader pour Python - Référence MQL5
+https://www.mql5.com/fr/docs/python_metatrader5/mt5ordercheck_py
+[6] Reading the history of orders and deals - Advanced language tools - MQL5 Programming for Traders
+https://www.mql5.com/en/book/advanced/python/python_history_deals
+
+K06 • Documenté • MT5 — historique des transactions
+history_deals_get permet de filtrer par position. Une position peut réunir plusieurs exécutions.
+Limite — Un ticket de position ne suffit pas pour dédupliquer. Les écritures de solde ne sont pas des gains de stratégie.
+Test proposé — Indexer par serveur, compte et ticket de deal. Rapprocher profit, commission, swap et frais avec le relevé. Rejouer deux fois le même export.
+[6] Reading the history of orders and deals - Advanced language tools - MQL5 Programming for Traders
+https://www.mql5.com/en/book/advanced/python/python_history_deals
+
+K07 • Documenté • Révisions économiques et ALFRED
+FRED permet de demander des observations selon leur version historique.
+Limite — Une valeur révisée des mois plus tard introduit une information future. Une date seule ne suffit pas en intrajournalier.
+Test proposé — Archiver période, heure de diffusion UTC, heure de réception et version. Interdire toute ligne indisponible à la décision.
+[7] St. Louis Fed Web Services: fred/series/observations
+https://fred.stlouisfed.org/docs/api/fred/series_observations.html
+
+K08 • Étude • Annonces, inflation et surprises Forex
+Andersen et ses coauteurs trouvent des sauts conditionnels de change liés à l’écart entre attentes et annonce.
+Limite — Le niveau publié seul ne donne ni sens stable ni prix exécutable.
+Test proposé — Figer le consensus avant diffusion. Comparer fenêtres à 5 et 30 minutes à des jours témoins de même heure avec spreads observés.
+[8] Micro Effects of Macro Announcements: Real-Time Price Discovery in Foreign Exchange
+https://www.nber.org/papers/w8959
+[7] St. Louis Fed Web Services: fred/series/observations
+https://fred.stlouisfed.org/docs/api/fred/series_observations.html
+
+K09 • Étude • Effet de disposition
+Odean observe sur 10 000 comptes une préférence pour concrétiser les gains plutôt que les pertes.
+Limite — Un comportement agrégé ne diagnostique pas une personne ou une stratégie.
+Test proposé — Journaliser les dérogations manuelles et comparer les sorties au scénario décidé avant ouverture.
+[9] Are Investors Reluctant to Realize Their Losses?
+https://faculty.haas.berkeley.edu/odean/papers/disposition/disposition.html
+
+K10 • Méthode • Surapprentissage du meilleur backtest
+Bailey et ses coauteurs proposent de mesurer la dégradation du classement hors échantillon via des partitions combinatoires.
+Limite — Le diagnostic dépend des variantes conservées et ne remplace pas un futur intact.
+Test proposé — Garder la matrice des rendements de tous les essais. Comparer le rang du gagnant entre sous-échantillons puis tester chronologiquement.
+[10] # THE PROBABILITY OF BACKTEST OVERFITTING
+https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf#page=2
+[11] . . . and the Cross-Section of Expected Returns
+https://www.nber.org/papers/w20592
+
+K11 • Méthode • Tests multiples et faux positifs
+Harvey, Liu et Zhu étudient les seuils statistiques nécessaires quand beaucoup de facteurs sont explorés.
+Limite — Un seuil isolé de 5 % ignore la sélection. Aucun seuil universel ne garantit la persistance.
+Test proposé — Déclarer la famille complète. Appliquer Holm aux valeurs p valides et conserver aussi les essais abandonnés.
+[11] . . . and the Cross-Section of Expected Returns
+https://www.nber.org/papers/w20592
+
+K12 • Méthode • Validation chronologique walk-forward
+TimeSeriesSplit sépare passé et futur et permet un intervalle sans observations entre les deux.
+Limite — Un écart en nombre de lignes ne purge pas automatiquement des étiquettes à horizon variable.
+Test proposé — Supprimer chaque exemple dont la cible atteint la fenêtre suivante. Regrouper tous les actifs d’une date dans le même bloc.
+[12] TimeSeriesSplit — scikit-learn 1.9.0 documentation - sklearn
+https://sklearn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html
+
+K13 • Documenté • Futures, pétrole, or et roulement
+Maintenir une exposition au-delà de l’échéance implique de passer au contrat suivant.
+Limite — Un saut de série continue peut venir de l’écart entre contrats. Livraison et règlement dépendent du produit.
+Test proposé — Utiliser chaque échéance brute, multiplicateur et calendrier. Comptabiliser les deux jambes du roulement avec leurs coûts.
+[13] Understanding Futures Expiration & Contract Roll - CME Group
+https://www.cmegroup.com/education/courses/introduction-to-futures/understanding-futures-expiration-contract-roll
+
+K14 • Documenté • Crypto et vérification PSCA
+L’AMF indique les vérifications à faire sur le statut du prestataire crypto après la transition du 1er juillet 2026.
+Limite — L’autorisation dépend de l’entité et des services. Une marque ou un logo peut être usurpé.
+Test proposé — Vérifier raison sociale, domaine et services dans les registres officiels au jour du contrôle. Suspendre en cas de doute.
+[14] Quelles sont les vérifications à faire concernant votre intermédiaire financier ? | AMF
+https://www.amf-france.org/fr/quelles-sont-les-verifications-faire-concernant-votre-intermediaire-financier
+
+K15 • Documenté • Theta et valeur temps
+Le theta estime l’effet théorique du temps sur la prime à autres paramètres constants.
+Limite — Le mouvement du sous-jacent et la volatilité implicite peuvent dominer ce terme.
+Test proposé — Revaloriser sous plusieurs chocs conjoints de prix, volatilité et temps. Vérifier exercice et assignation selon le contrat.
+[15] Theta
+https://www.optionseducation.org/advancedconcepts/theta
+
+K16 • Étude • Pertes des particuliers sur CFD et Forex
+L’AMF rapporte que près de neuf clients sur dix de son étude ont perdu sur 2009–2012.
+Limite — Ce chiffre historique ne donne pas la probabilité de perte d’ATLAS ou d’un autre marché.
+Test proposé — Rapporter les résultats nets par période, le pire recul et le temps de récupération. Inclure les comptes interrompus.
+[16] Forex : les particuliers perdants
+https://www.amf-france.org/sites/institutionnel/files/contenu_simple/lettre_ou_cahier/lettre_observatoire/La%20lettre%20de%20l%27Observatoire%20de%20l%27epargne%20de%20l%27AMF%20-%20ndeg%2010%20-%20Octobre%202014.pdf#page=2
+
+K17 • Trompeur • Un stop-loss garantit la perte maximale
+Un stop classique devenu ordre au marché peut être exécuté au-delà du seuil, notamment lors d’un saut de prix.
+Limite — La FINRA décrit les actions américaines. Vérifier les conditions propres au courtier et au produit.
+Test proposé — Simuler un saut de prix, un spread élargi et une absence de cotation. Mesurer la perte au prochain prix disponible.
+[17] Regulatory Notice 16-19
+https://www.finra.org/sites/default/files/notice_other_file_ref/Regulatory-Notice-16-19.pdf#page=2
+
+K18 • Documenté • Indices, ETF et valeur liquidative
+Un ETF coté peut se négocier avec une décote ou une prime sur sa valeur liquidative.
+Limite — La performance théorique de l’indice ne représente pas celle de la part achetée.
+Test proposé — Comparer rendement total, dividendes, change et coût de transaction sur le support réellement coté. Éviter le double comptage des distributions.
+[18] Mutual Funds and EFTs | A Guide for Investors
+https://www.investor.gov/sites/investorgov/files/mutual-funds-ETFs.pdf#page=31
+
+K19 • Documenté • Taux et obligations à coupon fixe
+À flux fixes et risque de crédit constant, relever le rendement exigé réduit la valeur actualisée des flux.
+Limite — Les écarts de crédit, options de remboursement et devises peuvent modifier la variation observée.
+Test proposé — Recalculer les flux actualisés sous chocs de taux et de crédit distincts. Vérifier échéance, coupons et intérêts courus.
+[19] Bonds - FAQs | Investor.gov
+https://www.investor.gov/introduction-investing/investing-basics/investment-products/bonds-or-fixed-income-products/bonds
+
+K20 • Documenté • MT5 — bougies UTC et trous de données
+copy_rates_range utilise les heures d’ouverture UTC et dépend de l’historique disponible dans le terminal.
+Limite — L’heure d’ouverture ne signifie pas que la clôture est connue.
+Test proposé — Contrôler le nombre de barres, les changements d’heure et les séances. Exclure la dernière bougie non clôturée.
+[20] copy_rates_range - Python Integration - MQL5 Reference
+https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py
+
+K21 • Étude • Momentum temporel et suivi de tendance
+Moskowitz, Ooi et Pedersen documentent une persistance sur plusieurs mois dans un ensemble de 58 instruments à terme.
+Limite — Ce résultat ne valide pas les moyennes mobiles 10/30 de la V1.
+Test proposé — Comparer à exposition et volatilité similaires. Isoler contributions par actif, décennie et coût de roulement.
+[21] Time Series Momentum
+https://www.aqr.com/insights/research/journal-article/time-series-momentum
+[13] Understanding Futures Expiration & Contract Roll - CME Group
+https://www.cmegroup.com/education/courses/introduction-to-futures/understanding-futures-expiration-contract-roll
+
+K22 • Documenté • Crypto, contrats perpétuels et CFD
+L’ESMA rappelle en 2026 que les dérivés répondant à la définition de CFD relèvent des restrictions applicables, dont les plafonds de levier.
+Limite — Le nom commercial perpétuel ne suffit pas à qualifier le produit. La protection de solde ne protège pas le capital engagé.
+Test proposé — Documenter juridiction, clientèle, produit et règles de marge. Relire le texte en vigueur avant toute intégration.
+[22] ESMA reminds firms of their obligations under CFD product intervention measures amid rising offerings of perpetual futures
+https://www.esma.europa.eu/press-news/esma-news/esma-reminds-firms-their-obligations-under-cfd-product-intervention-measures
+
+K23 • Hypothèse • Fair Value Gap FVG et comblement
+Définition expérimentale haussière après trois bougies closes avec bas de t supérieur au haut de t−2. Les références fournissent la méthode et le contexte uniquement.
+Limite — Aucune preuve retenue ici de comblement systématique ou d’intention institutionnelle.
+Test proposé — Mesurer le retour au haut de t−2 dans les 10 bougies suivantes. Comparer à des distances identiques de même volatilité, séance et tendance. Distinguer contact et gain net.
+[1] Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation
+https://www.nber.org/papers/w7613
+[3] The Price Impact of Order Book Events
+https://arxiv.org/abs/1011.6402
+
+K24 • Hypothèse • Order block, BOS et CHoCH
+Convention de recherche pour un BOS haussier lorsque la clôture dépasse le maximum des 20 barres précédentes. Marquer la dernière bougie baissière des cinq précédentes.
+Limite — Une zone tracée après coup peut exploiter le futur. Aucun carnet institutionnel ne se déduit de cette forme. CHoCH reste à définir séparément.
+Test proposé — Horodater la zone au franchissement, jamais avant. Tester le premier retour contre un breakout seul. Inclure les zones jamais revisitées.
+[1] Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation
+https://www.nber.org/papers/w7613
+[3] The Price Impact of Order Book Events
+https://arxiv.org/abs/1011.6402
+[11] . . . and the Cross-Section of Expected Returns
+https://www.nber.org/papers/w20592
+
+K25 • Trompeur • Un taux de réussite élevé suffit
+Exemple arithmétique avec huit gains de 1 et deux pertes de 5. Le total est de −2 avant frais malgré 80 % de réussite.
+Limite — Exemple construit pour ATLAS. La référence illustre le contexte du risque et ne fournit pas ces nombres.
+Test proposé — Calculer la moyenne nette par transaction terminée et séparer pertes extrêmes, frais et positions ouvertes.
+[16] Forex : les particuliers perdants
+https://www.amf-france.org/sites/institutionnel/files/contenu_simple/lettre_ou_cahier/lettre_observatoire/La%20lettre%20de%20l%27Observatoire%20de%20l%27epargne%20de%20l%27AMF%20-%20ndeg%2010%20-%20Octobre%202014.pdf#page=2

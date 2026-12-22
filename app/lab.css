@@ -1,0 +1,10 @@
+[hidden]{display:none!important}body{background:radial-gradient(ellipse at 75% 0,#102638 0,transparent 58%),#080e18}
+#marketLab{background:#0d1928;min-width:0}#marketLab h2{font-size:clamp(22px,3vw,34px);letter-spacing:-.04em;margin:8px 0 20px}
+#marketLab>small,#results>small,#labMsg{color:#61e4bc}#marketLab p{font-size:14px;line-height:1.55;color:#b1c2d4}
+#marketLab button{background:#6ce5bf;color:#072923}#marketLab label{flex:1 1 124px}#settings select,#settings input{display:block;width:100%;margin-top:7px}
+#marketLab svg{margin:18px 0;height:auto}#facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:8px}
+#facts div{background:#15263a;border-radius:10px;padding:14px;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+#facts small{display:block;font-size:12px;margin-bottom:8px;font-weight:400}#marketLab #flags{color:#f3be78;margin-bottom:34px}
+.scroll{overflow:auto;max-height:400px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:first-child,th:first-child{text-align:left}th{color:#94afc8}summary{cursor:pointer}#marketLab #labMsg{color:#81e7cd;overflow-wrap:anywhere}
+@media(max-width:600px){main{padding:14px 10px}.card{padding:15px}#facts{grid-template-columns:1fr 1fr}#facts div{font-size:13px;padding:10px}header{gap:15px}header small{font-size:10px}}

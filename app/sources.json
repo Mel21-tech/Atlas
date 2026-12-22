@@ -1,0 +1,134 @@
+[
+  {
+    "id": 1,
+    "title": "Foundations of Technical Analysis: Computational Algorithms, Statistical Inference, and Empirical Implementation",
+    "url": "https://www.nber.org/papers/w7613",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 2,
+    "title": "Global FX trading hits $9.6 trillion per day in April 2025 and OTC interest rate derivatives surge to $7.9 trillion: Triennial Survey | Bank for International Settlements",
+    "url": "https://www.bis.org/media-releases/20250930-global-fx-trading-hits-96-trillion-day-april-2025-and-otc-interest-rate-derivatives-surge-79",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 3,
+    "title": "The Price Impact of Order Book Events",
+    "url": "https://arxiv.org/abs/1011.6402",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 4,
+    "title": "Empirical Asset Pricing via Machine Learning",
+    "url": "https://www.nber.org/papers/w25398",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 5,
+    "title": "order_check - MetaTrader pour Python - Référence MQL5",
+    "url": "https://www.mql5.com/fr/docs/python_metatrader5/mt5ordercheck_py",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 6,
+    "title": "Reading the history of orders and deals - Advanced language tools - MQL5 Programming for Traders",
+    "url": "https://www.mql5.com/en/book/advanced/python/python_history_deals",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 7,
+    "title": "St. Louis Fed Web Services: fred/series/observations",
+    "url": "https://fred.stlouisfed.org/docs/api/fred/series_observations.html",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 8,
+    "title": "Micro Effects of Macro Announcements: Real-Time Price Discovery in Foreign Exchange",
+    "url": "https://www.nber.org/papers/w8959",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 9,
+    "title": "Are Investors Reluctant to Realize Their Losses?",
+    "url": "https://faculty.haas.berkeley.edu/odean/papers/disposition/disposition.html",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 10,
+    "title": "# THE PROBABILITY OF BACKTEST OVERFITTING",
+    "url": "https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf#page=2",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 11,
+    "title": ". . . and the Cross-Section of Expected Returns",
+    "url": "https://www.nber.org/papers/w20592",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 12,
+    "title": "TimeSeriesSplit — scikit-learn 1.9.0 documentation - sklearn",
+    "url": "https://sklearn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 13,
+    "title": "Understanding Futures Expiration & Contract Roll - CME Group",
+    "url": "https://www.cmegroup.com/education/courses/introduction-to-futures/understanding-futures-expiration-contract-roll",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 14,
+    "title": "Quelles sont les vérifications à faire concernant votre intermédiaire financier ? | AMF",
+    "url": "https://www.amf-france.org/fr/quelles-sont-les-verifications-faire-concernant-votre-intermediaire-financier",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 15,
+    "title": "Theta",
+    "url": "https://www.optionseducation.org/advancedconcepts/theta",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 16,
+    "title": "Forex : les particuliers perdants",
+    "url": "https://www.amf-france.org/sites/institutionnel/files/contenu_simple/lettre_ou_cahier/lettre_observatoire/La%20lettre%20de%20l%27Observatoire%20de%20l%27epargne%20de%20l%27AMF%20-%20ndeg%2010%20-%20Octobre%202014.pdf#page=2",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 17,
+    "title": "Regulatory Notice 16-19",
+    "url": "https://www.finra.org/sites/default/files/notice_other_file_ref/Regulatory-Notice-16-19.pdf#page=2",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 18,
+    "title": "Mutual Funds and EFTs | A Guide for Investors",
+    "url": "https://www.investor.gov/sites/investorgov/files/mutual-funds-ETFs.pdf#page=31",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 19,
+    "title": "Bonds - FAQs | Investor.gov",
+    "url": "https://www.investor.gov/introduction-investing/investing-basics/investment-products/bonds-or-fixed-income-products/bonds",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 20,
+    "title": "copy_rates_range - Python Integration - MQL5 Reference",
+    "url": "https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 21,
+    "title": "Time Series Momentum",
+    "url": "https://www.aqr.com/insights/research/journal-article/time-series-momentum",
+    "consulted": "2026-12-22"
+  },
+  {
+    "id": 22,
+    "title": "ESMA reminds firms of their obligations under CFD product intervention measures amid rising offerings of perpetual futures",
+    "url": "https://www.esma.europa.eu/press-news/esma-news/esma-reminds-firms-their-obligations-under-cfd-product-intervention-measures",
+    "consulted": "2026-12-22"
+  }
+]

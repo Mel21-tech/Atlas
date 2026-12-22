@@ -1,465 +1,168 @@
-<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8" />
-  <!-- TradeIA v7 -->
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>TradeIA — Analyse de graphiques par IA</title>
-  <meta name="description" content="Dépose une capture de chandeliers japonais et obtiens un plan de trade structuré : entrée, stop, objectifs et R:R." />
-  <!-- Icônes : onglet du navigateur, écran d'accueil iPhone, Android -->
-  <link rel="icon" type="image/png" href="data:image/png;base64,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" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
-  <link rel="manifest" href="manifest.webmanifest" />
-  <meta name="theme-color" content="#07090e" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="TradeIA" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=7" />
-  <script>setTimeout(function () { document.documentElement.classList.add("is-ready"); }, 1200);</script>
-
-  <!-- Tailwind CSS v4 (CDN navigateur) + thème TradeIA -->
-  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.13"></script>
-  <style type="text/tailwindcss">
-    @theme {
-      --color-ink: #07090e;
-      --color-panel: #0e131f;
-      --color-line: rgb(255 255 255 / 0.08);
-      --color-fg: #f4f4f5;
-      --color-muted: #a1a1aa;
-      --color-buy: #10b981;
-      --color-sell: #e11d48;
-      --color-wait: #f59e0b;
-      --color-accent: #22d3ee;
-      --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
-      --font-mono: "Geist Mono", ui-monospace, monospace;
-      --animate-tab-in: tab-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-    }
-  </style>
-
-  <!-- Icônes Lucide (version figée) -->
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
-  <script src="app.js?v=7" defer></script>
-</head>
-
-<body class="min-h-dvh overflow-x-clip bg-ink font-sans text-fg antialiased">
-  <div aria-hidden="true" class="ambient pointer-events-none fixed inset-0 -z-10"></div>
-  <!-- ================= NAVBAR ================= -->
-  <header class="sticky top-0 z-40 border-b border-white/[0.08] bg-[#07090e]/80 backdrop-blur-lg">
-    <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-      <button data-nav="accueil" class="flex items-center gap-2.5 rounded-lg" aria-label="TradeIA, retour à l’accueil">
-        <img src="data:image/png;base64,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" alt="" width="32" height="32" class="size-8 rounded-lg border border-white/[0.1] shadow-[0_0_18px_-4px_rgb(34_211_238/0.6)]" />
-        <span class="text-[15px] font-semibold tracking-tight">TradeIA</span>
-      </button>
-
-      <nav aria-label="Navigation principale" class="hidden md:block">
-        <ul class="tab-list relative flex gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1"></ul>
-      </nav>
-
-      <button id="key-status" class="flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-xs transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.06]"></button>
-    </div>
-    <nav aria-label="Navigation principale" class="overflow-x-auto border-t border-white/[0.06] px-4 py-2 md:hidden">
-      <ul class="tab-list relative flex w-max gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1"></ul>
-    </nav>
-  </header>
-
-  <main class="mx-auto max-w-6xl px-4 sm:px-6">
-    <!-- ================= ACCUEIL ================= -->
-    <section data-tab="accueil">
-      <div class="relative isolate pb-20 pt-20 text-center sm:pt-28">
-        <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-[640px]">
-          <div class="absolute left-1/2 top-0 h-[420px] w-[620px] -translate-x-[75%] rounded-full bg-buy/20 blur-[120px]"></div>
-          <div class="absolute left-1/2 top-20 h-[380px] w-[560px] -translate-x-[15%] rounded-full bg-[#06b6d4]/15 blur-[120px]"></div>
-          <div class="hero-grid absolute inset-0"></div>
-        </div>
-
-        <div class="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.04] px-3 py-1 text-xs text-zinc-300 backdrop-blur">
-          <span class="pulse-dot bg-accent"></span>
-          <span>Propulsé par <span id="hero-model">Claude</span> Vision</span>
-        </div>
-
-        <h1 class="mx-auto mt-6 max-w-4xl bg-linear-to-b from-white to-zinc-400 bg-clip-text text-5xl font-semibold leading-[1.05] tracking-[-0.04em] text-transparent sm:text-7xl">
-          Lis ton graphique comme un desk institutionnel.
-        </h1>
-        <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-          Dépose une capture de chandeliers. L’IA lit la structure, la liquidité et les zones clés, puis te rend un plan chiffré : entrée, stop, objectifs et ratio risque/rendement.
-        </p>
-        <div class="mt-10 flex flex-wrap justify-center gap-3">
-          <button data-nav="analyseur" class="btn-primary shimmer h-12 px-6 text-base">Lancer l’analyseur <i data-lucide="arrow-right" class="size-4"></i></button>
-          <button data-nav="methode" class="btn-outline h-12 px-6 text-base"><i data-lucide="book-open" class="size-4"></i> Voir la méthode</button>
-        </div>
-        <p class="mt-5 text-sm text-zinc-500">Sans inscription ni serveur. Ta clé API reste dans ton navigateur.</p>
-
-        <!-- Aperçu interactif -->
-        <div class="relative mx-auto mt-20 max-w-5xl text-left">
-          <div aria-hidden="true" class="absolute -inset-x-10 -top-10 bottom-1/2 -z-10 rounded-full bg-accent/10 blur-3xl"></div>
-          <div class="rounded-2xl bg-linear-to-b from-white/20 via-white/[0.06] to-transparent p-px">
-            <div class="rounded-[15px] bg-ink/90 backdrop-blur-xl">
-              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-6">
-                <span class="text-sm text-muted">Exemple de résultat, données fictives</span>
-                <div role="tablist" aria-label="Scénarios d’exemple" class="flex gap-1 rounded-lg bg-white/[0.03] p-1">
-                  <button role="tab" data-demo="BUY" aria-selected="true" class="rounded-md px-3 py-1 text-xs font-medium text-muted transition-colors hover:text-fg aria-selected:bg-buy/15 aria-selected:text-buy">BTC/USDT</button>
-                  <button role="tab" data-demo="SELL" aria-selected="false" class="rounded-md px-3 py-1 text-xs font-medium text-muted transition-colors hover:text-fg aria-selected:bg-sell/15 aria-selected:text-sell">EUR/USD</button>
-                  <button role="tab" data-demo="WAIT" aria-selected="false" class="rounded-md px-3 py-1 text-xs font-medium text-muted transition-colors hover:text-fg aria-selected:bg-wait/15 aria-selected:text-wait">NVDA</button>
-                </div>
-              </div>
-              <div class="relative max-h-[640px] overflow-hidden p-4 sm:p-6">
-                <div id="demo-dashboard"></div>
-                <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-linear-to-t from-ink to-transparent"></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Comment ça marche -->
-      <div class="py-20">
-        <div class="max-w-2xl">
-          <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Comment ça marche</h2>
-          <p class="mt-3 text-muted">Trois étapes, une trentaine de secondes.</p>
-        </div>
-        <ol class="relative mt-12 grid gap-4 md:grid-cols-3">
-          <div aria-hidden="true" class="absolute left-[16%] right-[16%] top-8 hidden h-px bg-linear-to-r from-buy/50 via-accent/50 to-buy/50 md:block"></div>
-          <li class="glass relative h-full p-6 transition-colors duration-200 hover:border-zinc-600">
-            <div class="flex items-center gap-3"><div class="grid size-11 place-items-center rounded-xl border border-white/[0.08] bg-ink"><i data-lucide="image-plus" class="size-5 text-accent"></i></div><span class="font-mono text-xs text-zinc-500">Étape 1</span></div>
-            <h3 class="mt-5 text-lg font-medium">Capture ton écran</h3>
-            <p class="mt-2 text-sm leading-relaxed text-muted">Fais une capture de ton graphique sur TradingView ou ta plateforme, puis colle-la avec Ctrl+V.</p>
-          </li>
-          <li class="glass relative h-full p-6 transition-colors duration-200 hover:border-zinc-600">
-            <div class="flex items-center gap-3"><div class="grid size-11 place-items-center rounded-xl border border-white/[0.08] bg-ink"><i data-lucide="scan-search" class="size-5 text-accent"></i></div><span class="font-mono text-xs text-zinc-500">Étape 2</span></div>
-            <h3 class="mt-5 text-lg font-medium">L’IA scanne la structure</h3>
-            <p class="mt-2 text-sm leading-relaxed text-muted">Structure de marché, liquidité, order blocks, FVG et rejets de mèches sont lus dans un ordre précis.</p>
-          </li>
-          <li class="glass relative h-full p-6 transition-colors duration-200 hover:border-zinc-600">
-            <div class="flex items-center gap-3"><div class="grid size-11 place-items-center rounded-xl border border-white/[0.08] bg-ink"><i data-lucide="crosshair" class="size-5 text-accent"></i></div><span class="font-mono text-xs text-zinc-500">Étape 3</span></div>
-            <h3 class="mt-5 text-lg font-medium">Récupère ton plan</h3>
-            <p class="mt-2 text-sm leading-relaxed text-muted">Entrée, stop-loss, deux objectifs et le R:R, vérifiés mathématiquement avant affichage.</p>
-          </li>
-        </ol>
-      </div>
-
-      <!-- Bento -->
-      <div class="py-20">
-        <div class="max-w-2xl">
-          <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Une lecture de marché complète</h2>
-          <p class="mt-3 text-muted">Le modèle suit la même grille d’analyse à chaque scan, et chaque plan passe par des contrôles de cohérence.</p>
-        </div>
-        <div class="mt-12 grid gap-4 md:grid-cols-3">
-          <article class="glass bento md:col-span-2">
-            <div><i data-lucide="layers" class="size-5 text-accent"></i><h3 class="mt-4 text-lg font-medium">Analyse institutionnelle</h3><p class="mt-2 max-w-md text-sm leading-relaxed text-muted">Une grille en sept étapes, du contexte aux indicateurs visibles. Une cassure ne compte que si une bougie clôture au-delà du niveau.</p></div>
-            <ol id="flow-chips" class="flex flex-wrap items-center gap-1.5"></ol>
-          </article>
-          <article class="glass bento">
-            <div><i data-lucide="sparkles" class="size-5 text-accent"></i><h3 class="mt-4 text-lg font-medium">Order blocks et FVG</h3><p class="mt-2 text-sm leading-relaxed text-muted">Détection des zones où l’impulsion est née et des déséquilibres laissés derrière.</p></div>
-            <svg viewBox="0 0 200 120" class="h-28 w-full" aria-hidden="true">
-              <rect x="10" y="44" width="180" height="22" fill="#22d3ee" fill-opacity="0.12"/>
-              <line x1="10" y1="44" x2="190" y2="44" stroke="#22d3ee" stroke-opacity="0.5" stroke-dasharray="3 3"/>
-              <line x1="10" y1="66" x2="190" y2="66" stroke="#22d3ee" stroke-opacity="0.5" stroke-dasharray="3 3"/>
-              <text x="186" y="59" text-anchor="end" font-size="9" fill="#22d3ee">FVG</text>
-              <rect x="22" y="76" width="34" height="26" rx="2" fill="#e11d48" fill-opacity="0.25" stroke="#e11d48" stroke-opacity="0.7"/>
-              <text x="39" y="115" text-anchor="middle" font-size="8" fill="#a1a1aa">OB</text>
-              <line x1="80" y1="66" x2="80" y2="112" stroke="#10b981"/><rect x="66" y="70" width="28" height="38" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-              <line x1="120" y1="12" x2="120" y2="78" stroke="#10b981"/><rect x="106" y="18" width="28" height="56" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-              <line x1="160" y1="6" x2="160" y2="44" stroke="#10b981"/><rect x="146" y="10" width="28" height="28" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-            </svg>
-          </article>
-          <article class="glass bento">
-            <div><i data-lucide="shield-check" class="size-5 text-accent"></i><h3 class="mt-4 text-lg font-medium">Gestion du risque</h3><p class="mt-2 text-sm leading-relaxed text-muted">Stop derrière une invalidation structurelle, R:R minimal de 1:1,5 vers TP1, recalculé dans ton navigateur.</p></div>
-            <div class="space-y-3.5">
-              <div class="flex items-center gap-3"><span class="w-12 text-xs text-buy">TP2</span><span class="h-px w-full bg-buy"></span></div>
-              <div class="flex items-center gap-3"><span class="w-12 text-xs text-buy">TP1</span><span class="h-px w-4/5 bg-buy/60"></span></div>
-              <div class="flex items-center gap-3"><span class="w-12 text-xs text-accent">Entrée</span><span class="h-px w-3/5 bg-accent"></span></div>
-              <div class="flex items-center gap-3"><span class="w-12 text-xs text-sell">SL</span><span class="h-px w-2/5 bg-sell"></span></div>
-            </div>
-          </article>
-          <article class="glass bento md:col-span-2">
-            <div><i data-lucide="gauge" class="size-5 text-accent"></i><h3 class="mt-4 text-lg font-medium">Score de confiance</h3><p class="mt-2 max-w-md text-sm leading-relaxed text-muted">Chaque analyse est notée selon le nombre de confluences et la lisibilité de l’image. Sous 40, le modèle recommande d’attendre.</p></div>
-            <div class="space-y-3">
-              <div class="grid grid-cols-[3.5rem_1fr] items-center gap-3"><span class="font-mono text-xs text-zinc-400">80–100</span><div><div class="h-1.5 rounded-full bg-white/[0.05]"><div class="h-full w-[90%] rounded-full bg-buy"></div></div><p class="mt-1 text-xs text-zinc-500">Confluence forte et R:R d’au moins 1:2</p></div></div>
-              <div class="grid grid-cols-[3.5rem_1fr] items-center gap-3"><span class="font-mono text-xs text-zinc-400">60–79</span><div><div class="h-1.5 rounded-full bg-white/[0.05]"><div class="h-full w-[70%] rounded-full bg-accent"></div></div><p class="mt-1 text-xs text-zinc-500">Setup propre, une confluence manque</p></div></div>
-              <div class="grid grid-cols-[3.5rem_1fr] items-center gap-3"><span class="font-mono text-xs text-zinc-400">40–59</span><div><div class="h-1.5 rounded-full bg-white/[0.05]"><div class="h-full w-[50%] rounded-full bg-wait"></div></div><p class="mt-1 text-xs text-zinc-500">Setup spéculatif ou image partielle</p></div></div>
-              <div class="grid grid-cols-[3.5rem_1fr] items-center gap-3"><span class="font-mono text-xs text-zinc-400">0–39</span><div><div class="h-1.5 rounded-full bg-white/[0.05]"><div class="h-full w-[25%] rounded-full bg-sell"></div></div><p class="mt-1 text-xs text-zinc-500">Lecture incertaine, l’IA recommande d’attendre</p></div></div>
-            </div>
-          </article>
-        </div>
-      </div>
-
-      <!-- CTA final -->
-      <div class="py-12">
-        <div class="glass relative overflow-hidden px-6 py-14 text-center">
-          <div aria-hidden="true" class="absolute left-1/2 top-0 h-48 w-[60%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent/20 blur-3xl"></div>
-          <h2 class="relative text-3xl font-semibold tracking-tight">Ton prochain setup mérite un second avis.</h2>
-          <p class="relative mx-auto mt-3 max-w-lg text-muted">Teste l’analyseur sur une capture de ton choix et compare avec ta propre lecture.</p>
-          <button data-nav="analyseur" class="btn-primary shimmer relative mt-8 h-12 px-6 text-base">Lancer l’analyseur <i data-lucide="arrow-right" class="size-4"></i></button>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= ANALYSEUR ================= -->
-    <section data-tab="analyseur" hidden class="space-y-8 pb-8 pt-12">
-      <header>
-        <h1 class="text-3xl font-semibold tracking-tight">Analyseur</h1>
-        <p class="mt-2 text-muted">Choisis ton style, importe une ou deux captures et obtiens un plan calibré sur ton horizon.</p>
-      </header>
-
-      <div id="macro-alert" role="status" hidden></div>
-
-      <div class="grid gap-6 lg:grid-cols-[1fr_340px]">
-        <div class="space-y-4">
-          <!-- Style de trading -->
-          <div>
-            <div class="mb-2 flex items-center justify-between gap-3">
-              <span class="text-xs text-zinc-500">Style de trading</span>
-              <span id="style-hint" class="hidden truncate text-xs text-zinc-500 sm:block"></span>
-            </div>
-            <div id="style-picker" role="radiogroup" aria-label="Style de trading" class="flex gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1"></div>
-          </div>
-
-          <!-- Mode 1 ou 2 images -->
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div id="mode-picker" role="radiogroup" aria-label="Nombre d’images" class="flex gap-1 rounded-xl border border-white/[0.06] bg-white/[0.02] p-1"></div>
-            <span class="text-[11px] text-zinc-600">Multi-TF : HTF pour le biais, LTF pour l’entrée</span>
-          </div>
-
-          <div id="slots"></div>
-          <input id="file-input" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
-          <p id="scanner-error" role="alert" hidden class="flex items-center gap-2 text-sm text-sell"></p>
-        </div>
-
-        <div class="space-y-4">
-          <aside id="scanner-side" class="glass h-fit p-5"></aside>
-          <aside id="macro-card" class="glass p-5" aria-label="Surveillance macro"></aside>
-        </div>
-      </div>
-
-      <div id="scanner-result"></div>
-
-      <aside class="flex gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 text-xs leading-relaxed text-muted">
-        <i data-lucide="shield-alert" class="mt-0.5 size-4 shrink-0 text-wait"></i>
-        <p>Cette analyse est générée automatiquement par une IA à partir d’une image. Elle peut contenir des erreurs de lecture des prix et ne constitue ni un conseil en investissement ni une recommandation personnalisée. Le trading comporte un risque de perte en capital. Vérifie chaque niveau sur ta plateforme et ne risque que ce que tu peux te permettre de perdre.</p>
-      </aside>
-    </section>
-
-    <!-- ================= STRATÉGIE & MÉTHODE ================= -->
-    <section data-tab="methode" hidden class="space-y-12 pb-8 pt-12">
-      <header class="max-w-2xl">
-        <h1 class="text-3xl font-semibold tracking-tight">Stratégie et méthode</h1>
-        <p class="mt-3 leading-relaxed text-muted">Les concepts que l’IA cherche sur chaque capture, issus des Smart Money Concepts et de la Price Action. Les connaître te permet de vérifier son raisonnement plutôt que de le suivre aveuglément.</p>
-      </header>
-
-      <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <article class="glass concept">
-          <div class="diagram">
-            <svg viewBox="0 0 220 130" class="h-32 w-full" aria-hidden="true">
-              <line x1="118" y1="45" x2="200" y2="45" stroke="#22d3ee" stroke-dasharray="3 3"/>
-              <text x="196" y="40" text-anchor="end" font-size="9" fill="#22d3ee">BOS</text>
-              <polyline points="10,115 50,70 80,92 118,45 150,68 200,18" fill="none" stroke="#10b981" stroke-width="2" stroke-linejoin="round"/>
-              <text x="50" y="62" text-anchor="middle" font-size="9" fill="#a1a1aa">H</text>
-              <text x="80" y="106" text-anchor="middle" font-size="9" fill="#a1a1aa">HL</text>
-              <text x="118" y="37" text-anchor="middle" font-size="9" fill="#a1a1aa">HH</text>
-              <text x="150" y="82" text-anchor="middle" font-size="9" fill="#a1a1aa">HL</text>
-            </svg>
-          </div>
-          <h2 class="text-lg font-medium">Structure de marché</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">La tendance se lit dans la succession des sommets et des creux. Tant qu’elle tient, on trade dans son sens.</p>
-          <ul class="points"><li>Haussière : sommets et creux de plus en plus hauts (HH / HL).</li><li>BOS : cassure d’un sommet ou d’un creux dans le sens de la tendance, validée en clôture.</li><li>CHoCH : première cassure contre la tendance, premier signe de retournement.</li></ul>
-        </article>
-
-        <article class="glass concept">
-          <div class="diagram">
-            <svg viewBox="0 0 220 130" class="h-32 w-full" aria-hidden="true">
-              <line x1="10" y1="40" x2="210" y2="40" stroke="#f59e0b" stroke-dasharray="3 3"/>
-              <text x="14" y="34" font-size="9" fill="#f59e0b">Liquidité (equal highs)</text>
-              <polyline points="10,110 50,40 80,82 120,40 150,86 172,24 190,64 212,120" fill="none" stroke="#a1a1aa" stroke-width="2" stroke-linejoin="round"/>
-              <circle cx="172" cy="24" r="4" fill="none" stroke="#e11d48" stroke-width="1.5"/>
-              <text x="172" y="14" text-anchor="middle" font-size="9" fill="#e11d48">Sweep</text>
-            </svg>
-          </div>
-          <h2 class="text-lg font-medium">Liquidité</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Les ordres stop s’accumulent au-dessus des sommets et sous les creux évidents. Le prix va souvent les chercher avant de repartir.</p>
-          <ul class="points"><li>Equal highs et equal lows : zones de stops très visibles.</li><li>Sweep : mèche qui dépasse le niveau puis réintégration rapide.</li><li>Un sweep suivi d’un CHoCH est l’un des déclencheurs les plus suivis.</li></ul>
-        </article>
-
-        <article class="glass concept">
-          <div class="diagram">
-            <svg viewBox="0 0 220 130" class="h-32 w-full" aria-hidden="true">
-              <rect x="10" y="52" width="200" height="24" fill="#22d3ee" fill-opacity="0.12"/>
-              <text x="206" y="68" text-anchor="end" font-size="9" fill="#22d3ee">FVG</text>
-              <line x1="60" y1="76" x2="60" y2="122" stroke="#10b981"/><rect x="47" y="82" width="26" height="32" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-              <line x1="110" y1="16" x2="110" y2="96" stroke="#10b981"/><rect x="97" y="22" width="26" height="68" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-              <line x1="160" y1="8" x2="160" y2="52" stroke="#10b981"/><rect x="147" y="12" width="26" height="32" rx="2" fill="#10b981" fill-opacity="0.35" stroke="#10b981"/>
-            </svg>
-          </div>
-          <h2 class="text-lg font-medium">Fair value gaps</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Un déplacement violent laisse un vide entre la bougie 1 et la bougie 3. Le prix revient souvent le combler partiellement.</p>
-          <ul class="points"><li>Zone d’entrée potentielle lors du retour du prix.</li><li>Plus pertinent s’il est aligné avec la structure.</li><li>Un FVG comblé en clôture perd sa valeur.</li></ul>
-        </article>
-
-        <article class="glass concept">
-          <h2 class="text-lg font-medium">Order blocks</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">La dernière bougie opposée avant une impulsion qui casse la structure. Elle marque une zone où des ordres importants ont été placés.</p>
-          <ul class="points"><li>Valide seulement si l’impulsion qui suit casse un niveau clé.</li><li>Le premier retour dans la zone est le plus significatif.</li><li>Le stop se place de l’autre côté du bloc.</li></ul>
-        </article>
-
-        <article class="glass concept">
-          <h2 class="text-lg font-medium">Cassures et retests</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Un support cassé devient souvent résistance, et inversement. Le retest confirme la cassure.</p>
-          <ul class="points"><li>Une mèche au-delà du niveau n’est pas une cassure : il faut une clôture.</li><li>Retest qui tient : rejet net, mèche longue, bougie englobante.</li><li>Retest qui échoue : fausse cassure, souvent un piège à liquidité.</li></ul>
-        </article>
-
-        <article class="glass concept">
-          <h2 class="text-lg font-medium">Invalidation</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Chaque plan a un point précis où l’idée devient fausse. C’est là que se place le stop, pas à une distance arbitraire.</p>
-          <ul class="points"><li>Au-delà du dernier swing qui protège le scénario.</li><li>Derrière la mèche du sweep ou l’order block d’entrée.</li><li>Si le stop logique est trop loin, le trade ne vaut pas le coup : on attend.</li></ul>
-        </article>
-      </div>
-
-      <div class="glass grid gap-8 p-6 md:grid-cols-2 md:p-8">
-        <div>
-          <i data-lucide="calculator" class="size-5 text-accent"></i>
-          <h2 class="mt-4 text-xl font-medium">Gestion du risque</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Le plan donne les niveaux, à toi de dimensionner la position. La règle la plus répandue consiste à ne risquer qu’un petit pourcentage fixe du capital par trade, quel que soit le niveau de confiance.</p>
-          <ul class="mt-4 space-y-2 text-sm text-zinc-300">
-            <li>R:R = |Objectif − Entrée| ÷ |Entrée − Stop|</li>
-            <li>Taux de réussite minimum pour être rentable = 1 ÷ (1 + R)</li>
-            <li>Avec un R:R de 1:2, il suffit d’avoir raison une fois sur trois.</li>
-          </ul>
-        </div>
-        <div class="rounded-xl border border-white/[0.08] bg-ink/60 p-5 font-mono text-sm">
-          <p class="text-muted">Taille de position</p>
-          <p class="mt-1 text-accent">(Capital × % risqué) ÷ |Entrée − Stop|</p>
-          <div class="mt-5 space-y-1.5 text-zinc-300">
-            <p>Capital : 10 000 $, risque 1 % = 100 $</p>
-            <p>BTC : entrée 67 250, stop 66 380</p>
-            <p>Écart : 870 $</p>
-            <p class="pt-2 text-buy">Position : 100 ÷ 870 ≈ 0,115 BTC</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="grid gap-4 md:grid-cols-2">
-        <div class="glass p-6">
-          <i data-lucide="eye" class="size-5 text-accent"></i>
-          <h2 class="mt-4 text-lg font-medium">Ce que l’IA voit</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">Uniquement les pixels de ta capture : bougies, échelle de prix, indicateurs affichés. Elle n’a accès ni au carnet d’ordres, ni aux actualités, ni aux unités de temps supérieures si tu ne les montres pas.</p>
-        </div>
-        <div class="glass p-6">
-          <i data-lucide="octagon-alert" class="size-5 text-wait"></i>
-          <h2 class="mt-4 text-lg font-medium">Ses limites</h2>
-          <p class="mt-2 text-sm leading-relaxed text-muted">La lecture des prix sur l’axe reste approximative, surtout avec beaucoup de décimales. Le modèle ne prédit pas le marché : il structure une lecture technique. Vérifie toujours les niveaux sur ta plateforme avant de placer un ordre.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= HISTORIQUE ================= -->
-    <section data-tab="historique" hidden class="pb-8 pt-12">
-      <div id="history-root"></div>
-    </section>
-  </main>
-
-  <!-- ================= FOOTER ================= -->
-  <footer class="mt-24 border-t border-white/[0.06] bg-black/20">
-    <div class="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.2fr_0.8fr_1.6fr]">
-      <div>
-        <p class="font-semibold tracking-tight">TradeIA</p>
-        <p class="mt-3 max-w-xs text-sm leading-relaxed text-muted">Analyse technique de captures de graphiques par IA, pensée pour structurer ta prise de décision.</p>
-      </div>
-      <nav aria-label="Liens du pied de page">
-        <h2 class="text-sm font-medium">Navigation</h2>
-        <ul id="footer-links" class="mt-3 space-y-2 text-sm"></ul>
-      </nav>
-      <div>
-        <h2 class="text-sm font-medium">Avertissement sur les risques</h2>
-        <p class="mt-3 text-sm leading-relaxed text-muted">Les contenus générés par TradeIA sont fournis à titre informatif et pédagogique. Ils ne constituent pas un conseil en investissement, une recommandation personnalisée ni une incitation à acheter ou vendre un instrument financier. Les CFD, le forex et les crypto-actifs sont des produits à fort effet de levier : une majorité de comptes de particuliers perdent de l’argent. Les performances passées ne préjugent pas des performances futures.</p>
-      </div>
-    </div>
-    <div class="border-t border-white/[0.06]">
-      <div class="mx-auto max-w-6xl space-y-4 px-4 py-6 text-xs text-zinc-500 sm:px-6">
-        <details class="group">
-          <summary class="cursor-pointer list-none text-muted hover:text-fg">Mentions légales <span class="inline-block transition-transform group-open:rotate-90">›</span></summary>
-          <div class="mt-3 max-w-3xl space-y-2 leading-relaxed">
-            <p>Éditeur : [Nom ou raison sociale], [adresse], [e-mail de contact].</p>
-            <p>Directeur de la publication : [Nom].</p>
-            <p>Hébergeur : GitHub Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis.</p>
-            <p>Données : TradeIA n’a pas de serveur. Les captures sont envoyées directement depuis ton navigateur à l’API d’Anthropic avec ta propre clé. La clé et l’historique restent stockés dans ton navigateur.</p>
-          </div>
-        </details>
-        <p>© <span id="year"></span> TradeIA · version 7. Analyse générée par IA, sans garantie d’exactitude.</p>
-      </div>
-    </div>
-  </footer>
-
-  <!-- ================= DÉTAIL D'UN SCAN ================= -->
-  <dialog id="detail" class="m-auto max-h-[90vh] w-[min(1100px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-white/[0.08] bg-ink p-0 text-fg backdrop:bg-black/75 backdrop:backdrop-blur-sm">
-    <div class="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-white/[0.08] bg-[#07090e]/90 px-5 py-3 backdrop-blur-lg">
-      <div id="detail-title" class="min-w-0 text-sm"></div>
-      <button type="button" data-close-detail class="btn-ghost size-8 shrink-0" aria-label="Fermer"><i data-lucide="x" class="size-4"></i></button>
-    </div>
-    <div id="detail-body" class="p-4 sm:p-6"></div>
-  </dialog>
-
-  <!-- ================= CONFIRMATION ================= -->
-  <dialog id="confirm" class="m-auto w-[min(440px,calc(100vw-2rem))] rounded-2xl border border-white/[0.08] bg-panel p-0 text-fg backdrop:bg-black/75 backdrop:backdrop-blur-sm">
-    <form method="dialog" class="p-6">
-      <div class="grid size-10 place-items-center rounded-xl border border-sell/30 bg-sell/10"><i data-lucide="triangle-alert" class="size-5 text-[#fb7185]"></i></div>
-      <h2 id="confirm-title" class="mt-4 text-lg font-semibold tracking-tight"></h2>
-      <p id="confirm-message" class="mt-2 text-sm leading-relaxed text-zinc-400"></p>
-      <div class="mt-6 flex justify-end gap-2">
-        <button value="" class="btn-ghost h-10 px-4">Annuler</button>
-        <button id="confirm-ok" value="ok" class="btn-danger h-10 px-4">Confirmer</button>
-      </div>
-    </form>
-  </dialog>
-
-  <!-- ================= RÉGLAGES (clé API) ================= -->
-  <dialog id="settings" class="m-auto w-[min(520px,calc(100vw-2rem))] rounded-2xl border border-white/[0.08] bg-panel p-0 text-fg backdrop:bg-black/70 backdrop:backdrop-blur-sm">
-    <form method="dialog" id="settings-form" class="space-y-5 p-6">
-      <div class="flex items-start justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-semibold">Réglages de l’API</h2>
-          <p class="mt-1 text-sm text-muted">Ta clé est utilisée uniquement depuis ce navigateur, pour appeler l’API d’Anthropic.</p>
-        </div>
-        <button type="button" data-close class="rounded-md p-1 text-muted hover:text-fg" aria-label="Fermer"><i data-lucide="x" class="size-4"></i></button>
-      </div>
-
-      <label class="block">
-        <span class="text-sm font-medium">Clé API Anthropic</span>
-        <div class="mt-2 flex gap-2">
-          <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." class="field flex-1 font-mono" />
-          <button type="button" id="key-toggle" class="btn-outline h-10 w-10 px-0" aria-label="Afficher la clé"><i data-lucide="eye" class="size-4"></i></button>
-        </div>
-        <span class="mt-1.5 block text-xs text-zinc-500">Crée une clé sur <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener" class="text-accent hover:underline">console.anthropic.com</a>. Fixe une limite de dépense sur ton compte.</span>
-      </label>
-
-      <label class="block">
-        <span class="text-sm font-medium">Modèle</span>
-        <input id="model-input" list="model-list" spellcheck="false" class="field mt-2 w-full font-mono" />
-        <datalist id="model-list">
-          <option value="claude-sonnet-5-5"></option>
-          <option value="claude-opus-5-5"></option>
-          <option value="claude-haiku-4-5-20251001"></option>
-        </datalist>
-      </label>
-
-      <label class="flex items-center gap-2.5 text-sm">
-        <input id="remember-input" type="checkbox" class="size-4 accent-[#22d3ee]" />
-        Mémoriser la clé sur cet appareil (localStorage)
-      </label>
-
-      <p id="key-test-result" class="hidden text-sm"></p>
-
-      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-5">
-        <button type="button" id="key-delete" class="btn-ghost h-9 px-3 text-xs"><i data-lucide="trash-2" class="size-3.5"></i> Supprimer la clé</button>
-        <div class="flex gap-2">
-          <button type="button" id="key-test" class="btn-outline h-10 px-4"><i data-lucide="plug-zap" class="size-4"></i> Tester</button>
-          <button type="submit" id="key-save" class="btn-primary h-10 px-4">Enregistrer</button>
-        </div>
-      </div>
-    </form>
-  </dialog>
-</body>
-</html>
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ATLAS 1.6 — Strategy Lab</title><style>
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial;background:#080e18;color:#e8f1ff}*{box-sizing:border-box}body{margin:0}header{padding:24px max(24px,6vw);border-bottom:1px solid #26334b;display:flex;justify-content:space-between;align-items:center}h1{font-size:23px;margin:0}small,.muted{color:#91a5bf}main{max-width:1120px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:1fr 1fr;gap:18px}.card{background:#121c2d;border:1px solid #273952;border-radius:16px;padding:22px}h2{font-size:18px;margin:0 0 15px}label{display:block;color:#aabbd1;font-size:13px;margin:12px 0 6px}input,textarea,button{font:inherit;border-radius:9px;padding:11px;background:#0b1524;color:#fff;border:1px solid #3b506b;width:100%}button{background:#476fff;border:0;cursor:pointer;margin-top:12px;font-weight:650}button:hover{background:#6285ff}textarea{height:100px;resize:vertical}.wide{grid-column:1/-1}pre{max-height:460px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#b9d1f6}svg{width:100%;height:220px;background:#0b1524;border-radius:10px}#status{color:#93b7ff}@media(max-width:700px){main{grid-template-columns:1fr}.wide{grid-column:auto}}
+.card{min-width:0}.tools{display:flex;gap:10px;flex-wrap:wrap}.tools>*{flex:1 1 155px;margin:0}select{font:inherit;background:#0b1524;color:white;border:1px solid #3b506b;border-radius:9px;padding:10px}
+#watch article{border-top:1px solid #30445e;margin-top:22px;padding-top:20px;overflow-wrap:anywhere}#watch a{display:block;color:#a6caff;font-size:18px;font-weight:650;margin:10px 0}#watch small{display:block;margin:6px 0}#watch details{background:#0b1524;border-radius:10px;padding:14px;cursor:pointer}#watch textarea{margin:12px 0}#watch button:not(:first-child){background:#283c56}#watch p{line-height:1.55}#info{color:#81e7cd}
+.analysis{background:#0b1524;border:1px solid #264958;border-radius:12px;padding:16px;margin:14px 0}.analysis h4{color:#81e7cd;margin:12px 0}.analysis blockquote{margin:12px 0;border-left:3px solid #81e7cd;padding-left:14px;color:#b9c9df}
+/*LAB_css*/
+[hidden]{display:none!important}body{background:radial-gradient(ellipse at 75% 0,#102638 0,transparent 58%),#080e18}
+#marketLab{background:#0d1928;min-width:0}#marketLab h2{font-size:clamp(22px,3vw,34px);letter-spacing:-.04em;margin:8px 0 20px}
+#marketLab>small,#results>small,#labMsg{color:#61e4bc}#marketLab p{font-size:14px;line-height:1.55;color:#b1c2d4}
+#marketLab button{background:#6ce5bf;color:#072923}#marketLab label{flex:1 1 124px}#settings select,#settings input{display:block;width:100%;margin-top:7px}
+#marketLab svg{margin:18px 0;height:auto}#facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:8px}
+#facts div{background:#15263a;border-radius:10px;padding:14px;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+#facts small{display:block;font-size:12px;margin-bottom:8px;font-weight:400}#marketLab #flags{color:#f3be78;margin-bottom:34px}
+.scroll{overflow:auto;max-height:400px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
+td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:first-child,th:first-child{text-align:left}th{color:#94afc8}summary{cursor:pointer}#marketLab #labMsg{color:#81e7cd;overflow-wrap:anywhere}
+@media(max-width:600px){main{padding:14px 10px}.card{padding:15px}#facts{grid-template-columns:1fr 1fr}#facts div{font-size:13px;padding:10px}header{gap:15px}header small{font-size:10px}}
+/*END_css*/</style></head><body><header><div><h1>◈ ATLAS <span style="color:#7396ff">1.6</span></h1><small>Quantitative Research Terminal</small></div><small>RECHERCHE · AUCUN ORDRE RÉEL</small></header><main><div class="wide">Démo locale • Séries fictives et CSV. Les flux connectés nécessitent le serveur Python.</div><!--LAB_html-->
+<section class="card wide" id="marketLab">
+<small>01 &nbsp; / &nbsp; MARCHÉS &nbsp; • &nbsp; LECTURE SEULE</small><h2>Analyse de marché</h2>
+<div class="tools"><select id="venue" aria-label="Source"><option>Fictif</option><option>CSV</option><option>Kraken</option><option>MT5</option></select><input id="symbol" aria-label="Symbole"><input id="ohlc" type="file" accept=".csv" aria-label="Fichier OHLCV"><select id="period" aria-label="Intervalle"><option value="15">15 minutes</option><option value="60" selected>1 heure</option><option value="240">4 heures</option><option value="1440">1 jour</option></select><button id="refresh">Actualiser</button></div>
+<p id="labMsg" role="status"></p>
+<div id="settings" class="tools">
+<label>Stratégie<select id="strategy"><option>SMA</option><option>RSI</option><option>Cassure</option></select></label>
+<label>SMA courte<input id="ma1" type="number" value="10"></label><label>SMA longue<input id="ma2" type="number" value="30"></label>
+<label>Coût / ordre (pb)<input id="bps" type="number" value="10"></label><label>Exposition (%)<input id="allocation" type="number" value="50"></label><label>Arrêt sur recul (%)<input id="cut" type="number" value="10"></label>
+</div>
+<div id="results" hidden>
+<svg id="pricePlot" viewBox="0 0 1070 290" aria-label="80 dernières bougies"></svg>
+<div id="facts"></div><p id="flags"></p>
+<small>02 &nbsp; / &nbsp; LABORATOIRE</small><h2>Comparaison des stratégies</h2>
+<p>Capital fictif de 10 000 unités par période. Test sur les 30 % finaux. La ligne Indice conserve le même actif sans arrêt anticipé.</p>
+<div class="scroll"><table id="scores"></table></div>
+<h3 id="report"></h3><svg id="equityPlot" viewBox="0 0 1070 290" aria-label="Capital simulé"></svg>
+<details><summary>Journal des opérations simulées</summary><div class="scroll"><table id="trades"></table></div></details>
+<p>Les signaux utilisent les bougies closes. Entrée ou sortie à l’ouverture suivante, liquidation à la dernière clôture. Les coûts sont forfaitaires. Les résultats passés ne garantissent aucun gain.</p>
+<section id="mtPanel" hidden><h2 id="account"></h2><div class="scroll"><table id="positions"></table><h3>Exécutions du compte · 30 jours</h3><table id="deals"></table></div></section>
+</div></section>
+<!--END_html--></main><script>/*LAB_js*/
+'use strict';
+const by=id=>document.getElementById(id),tail=a=>a[a.length-1],mean=a=>a.reduce((s,x)=>s+x,0)/a.length;
+const fmt=x=>x.toLocaleString('fr-FR',{maximumFractionDigits:5}),pct=x=>(100*x).toFixed(2)+' %';
+function valid(a){
+ if(a.length<120||a.length>20000)throw Error('Prévoir 120 à 20 000 bougies.');
+ let prev=0;
+ for(const [t,o,h,l,c,v] of a){
+  if(![t,o,h,l,c,v].every(Number.isFinite)||!(t>prev&&t<=Date.now()/1000&&l>0&&l<=Math.min(o,c)&&h>=Math.max(o,c)&&v>=0))throw Error('Vérifier dates UTC croissantes, prix OHLC et volumes.');
+  prev=t
+ }
+ return a
+}
+function sample(minutes){
+ let seed=minutes+1,rand=()=>((seed=seed*16807%2147483647)/2147483647),c=100;
+ return Array.from({length:620},(_,i)=>{
+ const o=c;c*=1+.002*Math.sin(i/17)+.019*(rand()-.49);
+ return [Date.UTC(2026,0,1)/1000+(i-620)*minutes*60,o,Math.max(o,c)+rand(),Math.min(o,c)-rand(),c,100+rand()*500]
+ })
+}
+function smooth(a,n,w=2/(n+1)){
+ let x;return a.map((v,i)=>i<n-1?null:x=i===n-1?mean(a.slice(0,n)):x+w*(v-x))
+}
+function metrics(a,fast,slow){
+ const c=a.map(b=>b[4]),e12=smooth(c,12),e26=smooth(c,26),m=e26.map((v,i)=>e12[i]-v).slice(25);
+ const diff=c.slice(1).map((v,i)=>v-c[i]),gain=smooth(diff.map(v=>Math.max(v,0)),14,1/14),loss=smooth(diff.map(v=>Math.max(-v,0)),14,1/14);
+ const atr=smooth(a.slice(1).map((b,i)=>Math.max(b[2]-b[3],Math.abs(b[2]-c[i]),Math.abs(b[3]-c[i]))),14,1/14);
+ const signal=smooth(m,9);return a.map(([t,o,h,l,p,v],i)=>{
+ if(i<Math.max(slow-1,34))return null;
+ const window=a.slice(i-20,i),lo=Math.min(...window.map(b=>b[3])),hi=Math.max(...window.map(b=>b[2])),vol=mean(window.map(b=>b[5])),g=gain[i-1],d=loss[i-1];
+ return {fast:mean(c.slice(i-fast+1,i+1)),slow:mean(c.slice(i-slow+1,i+1)),rsi:g+d?100*g/(g+d):50,atr:atr[i-1],lo,hi,volume:vol?v/vol:null,
+ fvg:l>a[i-2][2]?'Haussier':h<a[i-2][3]?'Baissier':'Absent',bos:p>hi?'Haussier':p<lo?'Baissier':'Absent',macd:m[i-25]}
+ }).map((point,i)=>point&&({...point,signal:signal[i-25]}))
+}
+function simulate(a,z,mode,start,end,fee,exposure,limit){
+ let cash=10000,units=0,peak=cash,dd=0,halt=false,ledger=[],curve=[];
+ for(let i=start;i<end;i++){
+ const [t,o,,,p]=a[i],s=z[i-1],prev=a[i-1][4];
+ const want=!halt&&(mode==='Indice'||(mode==='SMA'?s.fast>s.slow:mode==='RSI'?(units?s.rsi<55:s.rsi<30):(units?prev>=s.lo:prev>s.hi)));
+ function sell(px,reason){cash+=units*px*(1-fee);units=0;ledger.push([t,reason,px,cash])}
+ if(units&&!want)sell(o,halt?'Arrêt simulé':'Vente');
+ else if(!units&&want){units=cash*exposure/(o*(1+fee));cash*=1-exposure;ledger.push([t,'Achat',o,cash+units*o])}
+ if(i===end-1&&units)sell(p,'Fin · clôture');
+ const eq=cash+units*p;peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak);curve.push(eq);
+ if(dd>=limit&&mode!=='Indice')halt=true
+ }
+ return {net:tail(curve)/10000-1,dd,halt,ledger,curve}
+}
+let rows=[],label='',account=null,period=60;
+const date=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
+function show(id,text){by(id).textContent=text}
+function table(id,heads,records){
+ const el=by(id);el.replaceChildren();
+ for(const [i,row] of [heads,...records].entries()){
+ const tr=el.insertRow();row.forEach(x=>{const cell=document.createElement(i?'td':'th');cell.textContent=x;tr.append(cell)})
+ }
+}
+function graph(data,lines=false){
+ const w=940,H=290,n=data.length,bw=w/n,up='#61e4bc',down='#ff887b';
+ const max=Math.max(...data.map(x=>lines?x:x[2])),min=Math.min(...data.map(x=>lines?x:x[3])),y=p=>245-220*(p-min)/(max-min||1);
+ let svg='';
+ for(let i=0;i<5;i++){const py=25+i*55;svg+='<path d="M0 '+py+'H940" stroke="#223047"/><text x="950" y="'+(py+5)+'" fill="#8da7bd" font-size="15">'+fmt(max-(max-min)*i/4)+'</text>'}
+ if(lines)svg+='<polyline stroke="'+up+'" stroke-width="2.6" fill="none" points="'+data.map((v,i)=>i*bw+','+y(v)).join(' ')+'"/>';
+ else data.forEach(([t,o,h,l,c],i)=>{
+ const x=(i+.5)*bw,color=c>=o?up:down;
+ svg+='<g stroke="'+color+'"><title>'+date(t)+' UTC · O '+fmt(o)+' H '+fmt(h)+' B '+fmt(l)+' C '+fmt(c)+'</title><path d="M'+x+' '+y(l)+'V'+y(h)+'"/><path stroke-width="'+bw*.67+'" d="M'+x+' '+y(o)+'V'+(y(c)===y(o)?y(c)+1:y(c))+'"/></g>';
+ if(i%20===0)svg+='<text x="'+i*bw+'" y="276" fill="#91aacf" font-size="15">'+date(t).slice(5)+'</text>'
+ });
+ by(lines?'equityPlot':'pricePlot').innerHTML=svg
+}
+function analyze(){
+ if(!rows.length)return;
+ const a=rows,[f,s,cost,exp,risk]=['ma1','ma2','bps','allocation','cut'].map(id=>by(id).valueAsNumber);
+ if(!(Number.isInteger(f)&&Number.isInteger(s)&&2<=f&&f<s&&s<=60&&cost>=0&&cost<=500&&exp>=1&&exp<=100&&risk>=1&&risk<=100)){
+ show('labMsg','Paramètres invalides. Moyennes entières de 2 à 60, courte < longue, frais 0–500 et pourcentages 1–100.');by('results').hidden=true;return}
+ show('labMsg',label+'  /  '+a.length+' bougies  ·  dernière ouverture '+date(tail(a)[0])+' UTC');
+ by('results').hidden=false;
+ const z=metrics(a,f,s),k=tail(z),p=tail(a)[4],split=Math.floor(a.length*.7);
+ const warnings=[];
+ if(k.volume===null||k.volume<.5)warnings.push('Volume faible ou non mesurable');
+ if(k.atr/p>.03)warnings.push('ATR supérieur à 3 %');
+ if(a.some((b,i)=>i&&b[0]-a[i-1][0]!==period*60))warnings.push('Intervalles irréguliers ou séances fermées');
+ if(Date.now()/1000-tail(a)[0]>period*180)warnings.push('Données historiques ou retardées');
+ show('flags',warnings.join(' · ')||'Aucune alerte selon les seuils expérimentaux');
+ by('facts').replaceChildren();
+ for(const [name,value] of [['Clôture',fmt(p)],['Tendance SMA',k.fast===k.slow?'Neutre':k.fast>k.slow?'Haussière':'Baissière'],['RSI · 14',k.rsi.toFixed(1)],['ATR / cours',pct(k.atr/p)],['SMA '+f+' / '+s,fmt(k.fast)+' / '+fmt(k.slow)],['MACD / signal',fmt(k.macd)+' / '+fmt(k.signal)],['Support / résistance',fmt(k.lo)+' / '+fmt(k.hi)],['Volume / moy. 20',k.volume===null?'N/D':k.volume.toFixed(2)+' ×'],['FVG · expérimental',k.fvg],['BOS · expérimental',k.bos]]){
+ const el=document.createElement('div');const small=document.createElement('small');small.textContent=name;el.append(small,document.createTextNode(value));by('facts').append(el)}
+ graph(a.slice(-80));
+ const modes=['SMA','RSI','Cassure','Indice'],mode=by('strategy').value;
+ const run=(m,start,end,b)=>simulate(a,z,m,start,end,b/10000,exp/100,risk/100);
+ const res=run(mode,split,a.length,cost);
+ table('scores',['Méthode','Début','Test final','Coûts × 2','Recul max.','Ordres'],modes.map(m=>{
+ const r=run(m,split,a.length,cost);return [m,pct(run(m,60,split,cost).net),pct(r.net),pct(run(m,split,a.length,cost*2).net),pct(r.dd),r.ledger.length]}));
+ graph(res.curve,true);
+ show('report',mode+' · '+date(a[split][0])+' UTC → '+fmt(tail(res.curve))+' unités'+(res.halt?' · seuil de recul atteint':''));
+ table('trades',['Ouverture bougie UTC','Action','Prix','Capital après opération'],res.ledger.map(([t,side,px,e])=>[date(t),side,fmt(px),fmt(e)]));
+ by('mtPanel').hidden=!account;
+ if(account){
+ show('account','Démo · Solde '+fmt(account.balance)+' · Valeur '+fmt(account.equity)+' '+account.currency);
+ table('positions',['Position','Volume','Résultat ouvert'],account.positions);
+ table('deals',['UTC','Actif','Sens','Lots','Prix','Net exécution'],account.deals.map(([t,...rest])=>[date(t),...rest]).reverse())}
+}
+async function loadMarket(){
+ const venue=by('venue').value,sym=by('symbol').value.trim(),button=by('refresh');
+ button.disabled=true;rows=[];account=null;by('results').hidden=true;show('labMsg','Lecture…');
+ try{
+ period=+by('period').value;
+ if(venue==='Fictif'){rows=valid(sample(period));label='SIMULATION · série fictive '+period+' min'}
+ else if(venue==='CSV'){
+ const file=by('ohlc').files[0];if(!file||file.size>4000000)throw Error('Choisir un fichier CSV de moins de 4 Mo.');
+ const [head,...lines]=(await file.text()).trim().split(/\r?\n/);
+ if(head.trim().toLowerCase()!=='date,open,high,low,close,volume')throw Error('En-tête attendu : date,open,high,low,close,volume');
+ rows=valid(lines.map(line=>{const [d,...v]=line.split(',');if(v.length!==5||v.some(x=>!x.trim())||!(/^\d{4}-\d\d-\d\d$/.test(d)||/Z$/.test(d)))throw Error('Date ISO UTC ou colonnes invalides');return [Date.parse(d)/1000,...v.map(Number)]}));label='CSV · '+file.name
+ }else{
+ if(!document.getElementById('token'))throw Error('Ouvre la version Python pour les flux connectés.');
+ const data=await api('/api/market',{venue,symbol:sym,minutes:period});rows=valid(data.rows);account=data.account;label=venue+' · '+sym+' · '+period+' min'+(account?' · volumes de ticks':'')}
+ analyze()
+ }catch(e){show('labMsg',e.message)}finally{button.disabled=false}
+}
+function selectSource(){
+ const v=by('venue').value;
+ by('symbol').hidden=!['MT5','Kraken'].includes(v);by('ohlc').hidden=v!=='CSV';
+ by('symbol').value=v==='MT5'?'EURUSD':'XBTUSD';
+ by('results').hidden=true;rows=[];show('labMsg','Choisis les paramètres puis actualise.')
+}
+if(typeof document!=='undefined'){
+ by('venue').onchange=selectSource;by('refresh').onclick=loadMarket;
+ for(const id of ['period','symbol','ohlc'])by(id).onchange=()=>{rows=[];by('results').hidden=true;show('labMsg','Actualise la série.')};
+ by('settings').onchange=analyze;selectSource();loadMarket()
+}
+/*END_js*/</script></body></html>

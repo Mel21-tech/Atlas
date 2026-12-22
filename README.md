@@ -1,24 +1,30 @@
-# TradeIA — version statique   (GitHub Pages)
+# ATLAS 1.6 • Laboratoire de marché
 
-Application 100 % client : `index.html`, `styles.css`, `app.js`. Aucun serveur, aucune étape de build.
+## Premier essai
+Décompresser l’archive. Ouvrir index.html dans un navigateur. Aucun compte requis. Les graphiques initiaux sont fictifs et chaque intervalle a sa propre série indépendante. Sélectionner SMA, RSI ou Cassure pour changer la courbe et le journal. Le CSV est lu localement dans le navigateur. Les deux autres sources nécessitent le serveur Python.
 
-## Tester en local
-Ouvre un serveur statique dans le dossier (le double-clic sur index.html marche aussi, mais un serveur évite les soucis de cache) :
-```bash
-npx serve .        # ou : python3 -m http.server 8000
-```
+## Version complète sur Windows
+Installer Python 3.12 64 bits, ouvrir PowerShell dans le dossier du projet et exécuter `.\Demarrer.ps1`. Ouvrir http://127.0.0.1:8000 et saisir le jeton temporaire affiché dans le terminal. Ctrl+C pour arrêter. Les secrets ne sont pas inclus. Le poste doit rester allumé pendant l’utilisation. Aucune clé IA nécessaire pour le laboratoire.
 
-## Déployer sur GitHub Pages
-1. Crée un dépôt public sur GitHub (ex. `tradeia`).
-2. Dépose les fichiers à la racine : `index.html`, `styles.css`, `app.js`, `.nojekyll`, `README.md`.
-3. Va dans **Settings → Pages**.
-4. Dans **Build and deployment**, choisis **Source : Deploy from a branch**.
-5. Sélectionne la branche **main** et le dossier **/ (root)**, puis **Save**.
-6. Attends 1 à 2 minutes : le site est en ligne sur `https://<ton-pseudo>.github.io/tradeia/`.
+- Kraken • choisir XBTUSD ou ETHUSD puis Actualiser. La requête publique écarte la dernière bougie. Accès réseau et disponibilité du fournisseur requis.
+- MT5 • ouvrir le terminal Windows sur un compte démo, afficher le symbole dans l’observation du marché et lancer `.\Demarrer.ps1 -MT5` à la place. Choisir MT5, saisir le symbole exact du courtier, par exemple EURUSD, puis Actualiser. Les cours concernent ce symbole. Les positions et exécutions des 30 derniers jours concernent tout le compte démo. Le résultat par exécution additionne profit, swap, commission et frais. Les mouvements de solde séparés ne sont pas inclus. Une exécution n’est pas un aller-retour. Aucun mot de passe à saisir dans ATLAS. En présence de plusieurs terminaux, vérifier celui qui est ouvert. Aucun ordre envoyé, aucun compte réel accepté. Le connecteur local ne fonctionne pas dans le conteneur Linux.
+- CSV • pour les autres actifs, préparer 120 à 20 000 bougies déjà closes, ordonnées, séparées par virgules, décimales avec point. Date d’ouverture YYYY-MM-DD ou ISO UTC terminée par Z. En-tête exact `date,open,high,low,close,volume`. Régler la période correspondante. Le logiciel ne rééchantillonne pas ces données. Le module historique SMA V1 avec date,close conserve son import séparé.
 
-Chaque `git push` sur `main` redéploie automatiquement.
+## Installation depuis TradeIA
 
-## Clé API
-Clique sur la pastille en haut à droite, colle ta clé `sk-ant-...`, clique sur **Tester** puis **Enregistrer**.
-La clé reste dans ton navigateur et n'est envoyée qu'à `api.anthropic.com`.
-Pense à fixer une limite de dépense sur console.anthropic.com.
+Télécharger le ZIP depuis Code > Download ZIP, puis extraire le dossier. Pour cloner le dépôt avec Git, utiliser `git clone https://github.com/Mel21-tech/TradeIA.git`. Le dépôt est public. Conserver les clés et bases locales hors du dépôt. GitHub Pages peut servir la démo statique, les flux connectés et la veille nécessitent le serveur Python.
+
+## Interpréter le laboratoire
+Moyennes simples sur clôtures. RSI et ATR 14 avec lissage de Wilder. MACD 12/26 et signal 9 par moyennes exponentielles initialisées par moyenne simple. Support et résistance = extrêmes des 20 barres précédentes. FVG = non-recouvrement des extrêmes avec la bougie t−2. BOS = clôture hors de cette plage de 20 barres. Ce sont des conventions expérimentales. Les alertes de volume relatif inférieur à 0,5, ATR supérieur à 3 %, données anciennes ou irrégulières restent indicatives.
+
+Chaque simulation commence en liquidités, sans levier ni vente à découvert. Achat SMA si courte supérieure à longue, sortie dans le cas contraire. RSI sous 30 puis sortie à 55. Cassure du plus haut précédent sur 20 barres puis sortie sous le plus bas. Le comparateur Indice achète une fois avec la même allocation. Coût par opération en points de base, 10 pb = 0,10 %. Le recul maximal est calculé à la clôture. Un franchissement déclenche la sortie à la prochaine ouverture disponible et interdit toute nouvelle entrée sur cette période. La perte peut dépasser le seuil.
+
+60 barres de chauffe, découpage à 70 % du fichier, capital réinitialisé entre les périodes. Doublement des coûts sur le test. Retoucher les paramètres après consultation compromet l’indépendance du test. Pas de carnet, de financement, de fiscalité, de multiplicateurs de contrats ou de conversion de devise. La simulation en unités fractionnaires sur prix positifs n’est pas un calcul de marge Forex ou futures. Aucun fonctionnement autonome de courtage.
+
+## Autres modules
+Voir CONNAISSANCES.md, VEILLE.md, ANALYSE_IA.md et INSTALLATION.md pour la mémoire documentaire, la veille, les quotas et Docker. Les services de veille et d’analyse sont séparés du lancement local. Les tâches IA payantes restent désactivées par défaut. Ne pas exposer l’application publiquement sans durcir l’authentification.
+
+## Développement
+Tests hors ligne avec `python -m unittest discover -s tests` et `node tests/lab.cjs`. Les fichiers lab.js, lab.html et lab.css sont incorporés dans les deux pages. Exécuter `python build.py` après modification de ces fichiers. Les tests Node emploient un DOM simulé. Contrôler le rendu sur l’appareil cible.
+
+[Kraken OHLC](https://docs.kraken.com/api-reference/market-data/get-ohlc-data) · [MetaTrader 5](https://www.mql5.com/fr/docs/python_metatrader5/mt5copyratesfrompos_py) · [GitHub CLI](https://cli.github.com/manual/gh_repo_create)

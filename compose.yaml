@@ -1,0 +1,50 @@
+services:
+  atlas:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - atlas_data:/data
+    expose:
+      - "8000"
+    networks: [internal]
+  veille:
+    build: .
+    command: ["python", "-m", "app.watch"]
+    restart: unless-stopped
+    environment:
+      WATCH_HOUR_UTC: ${WATCH_HOUR_UTC:-6}
+    volumes:
+      - atlas_data:/data
+  analyse:
+    build: .
+    command: ["python", "-m", "app.analysis"]
+    restart: unless-stopped
+    environment:
+      AUTO_ANALYSE: ${AUTO_ANALYSE:-0}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      AI_DAY: ${AI_DAY:-3}
+      AI_MONTH: ${AI_MONTH:-60}
+    volumes:
+      - atlas_data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      ATLAS_DOMAIN: ${ATLAS_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [atlas]
+    networks: [internal]
+networks:
+  internal:
+volumes:
+  atlas_data:
+  caddy_data:
+  caddy_config:
