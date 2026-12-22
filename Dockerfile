@@ -1,9 +1,10 @@
 FROM python:3.12-slim
-WORKDIR /code
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt && useradd -m atlas
-COPY app ./app
-RUN mkdir /data && chown atlas:atlas /data
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY engine.py market.py server.py /app/
+COPY static /app/static
+RUN useradd --system --uid 10001 --create-home atlas && mkdir -p /data && chown -R atlas:atlas /data /app
 USER atlas
-EXPOSE 8000
-CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--proxy-headers"]
+ENV PYTHONUNBUFFERED=1 ATLAS_HOST=0.0.0.0 ATLAS_DATA=/data PORT=8080
+EXPOSE 8080
+CMD ["python","server.py"]
