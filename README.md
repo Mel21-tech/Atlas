@@ -1,4 +1,8 @@
-# ATLAS 1.8 • Portefeuille de simulation
+# ATLAS 1.9 • Portefeuille de simulation
+
+## Refonte 1.9
+
+Accueil, Marchés, Historique, Intelligence et Réglages sont séparés. Le laboratoire reste accessible dans les réglages. Au premier chargement de cette édition 1.9, le nouveau portefeuille démarre à 100 € fictifs, arrêté. Les anciennes clés locales 1.8 et 1.9 initiale ne sont pas effacées. Le journal de la nouvelle session conserve 500 événements. Les ventes calculent le gain ou la perte par position après frais ; les filtres par actif, résultat et date (heure de Paris) fonctionnent sur ces événements, avec 20 par page. L’accueil montre trois événements. Approximations de graphique : les bougies sont clôturées, les marqueurs d’opération apparaissent quand la bougie correspondante est disponible. La corrélation de Pearson est calculée sur les log-rendements des 60 dernières clôtures (59 intervalles) ; elle est informative et ne modifie pas les décisions. L’onglet Intelligence expose les fiches initiales avec leurs sources, limites et tests. La partie IA reste dépendante du serveur. Aucun changement de stratégie, pas de mode intelligent actif ni fonctionnement 24/7 hors navigateur.
 
 ## Portefeuille sur iPad, téléphone ou ordinateur
 
@@ -39,6 +43,6 @@ Chaque simulation commence en liquidités, sans levier ni vente à découvert. A
 Voir CONNAISSANCES.md, VEILLE.md, ANALYSE_IA.md et INSTALLATION.md pour la mémoire documentaire, la veille, les quotas et Docker. Les services de veille et d’analyse sont séparés du lancement local. Les tâches IA payantes restent désactivées par défaut. Ne pas exposer l’application publiquement sans durcir l’authentification.
 
 ## Développement
-Tests hors ligne avec `python -m unittest discover -s tests` et `node tests/lab.cjs`. Les fichiers lab.js, lab.html et lab.css sont incorporés dans les deux pages. Exécuter `python build.py` après modification de ces fichiers. Les tests Node emploient un DOM simulé. Contrôler le rendu sur l’appareil cible.
+Tests hors ligne avec `python -m unittest discover -s tests` et `node tests/lab.cjs`, `node tests/paper.cjs` et `node tests/layout.cjs`. Les modules lab, paper, layout, la bibliothèque initiale et le CSS sont incorporés dans les deux pages. Exécuter `python build.py` après modification de ces fichiers. Les tests Node emploient un DOM simulé. Contrôler le rendu sur l’appareil cible.
 
 [Kraken OHLC](https://docs.kraken.com/api-reference/market-data/get-ohlc-data) · [MetaTrader 5](https://www.mql5.com/fr/docs/python_metatrader5/mt5copyratesfrompos_py) · [GitHub CLI](https://cli.github.com/manual/gh_repo_create)

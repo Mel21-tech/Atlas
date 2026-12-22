@@ -11,6 +11,7 @@ PUBLICATION.txt
 README.md
 VEILLE.md
 app/analysis.py
+app/base.css
 app/engine.py
 app/index.html
 app/knowledge.jsonl
@@ -18,11 +19,16 @@ app/knowledge.py
 app/lab.css
 app/lab.html
 app/lab.js
+app/layout.css
+app/layout.html
+app/layout.js
 app/main.py
 app/market.py
 app/paper.css
 app/paper.html
 app/paper.js
+app/server-extra.html
+app/server-extra.js
 app/sources.json
 app/watch.py
 build.py
@@ -31,6 +37,7 @@ data/example_SYNTHETIC.csv
 index.html
 requirements.txt
 tests/lab.cjs
+tests/layout.cjs
 tests/paper.cjs
 tests/test_analysis.py
 tests/test_engine.py

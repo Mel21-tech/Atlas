@@ -1,0 +1,47 @@
+<nav id="atlasNav" aria-label="Navigation principale">
+<button data-tab="home"><span>⌂</span>Accueil</button>
+<button data-tab="markets"><span>⌁</span>Marchés</button>
+<button data-tab="history"><span>☷</span>Historique</button>
+<button data-tab="intel"><span>◈</span>Intelligence</button>
+<button data-tab="settings"><span>⚙</span>Réglages</button>
+</nav>
+<section id="marketsPanel" class="card wide" hidden>
+<div class="section-head"><div><small>Marchés · Kraken</small><h2>Les cours suivis</h2></div><b id="quoteTime">En attente</b></div>
+<div class="marketCards" id="marketCards"></div>
+<p class="muted">Touche un actif pour agrandir son graphique, voir ses bougies et les opérations fictives.</p>
+<div class="correlation"><small>Corrélation des rendements · 59 intervalles de 15 min</small><strong id="corrValue">—</strong><p id="corrText">Analyse en attente.</p></div>
+</section>
+<section id="historyPanel" class="card wide" hidden>
+<div class="section-head"><div><small>Portefeuille fictif</small><h2>Historique</h2></div><b id="historyCount">0</b></div>
+<div class="tools histfilters">
+<select id="histAsset" aria-label="Actif"><option value="">Tous les actifs</option><option>BTC</option><option>ETH</option><option value="system">Système</option></select>
+<select id="histType" aria-label="Type"><option value="">Tous les événements</option><option value="buy">Achats</option><option value="sell">Ventes</option><option value="win">Ventes gagnantes</option><option value="loss">Ventes perdantes</option></select>
+<input id="histDate" type="date" aria-label="Jour, heure de Paris">
+</div>
+<div id="fullLog"></div>
+<div class="pagebar"><button id="histPrev">Précédent</button><small id="histPage"></small><button id="histNext">Suivant</button></div>
+</section>
+<section id="intelPanel" class="card wide" hidden>
+<div class="section-head"><div><small>Recherche</small><h2>Intelligence ATLAS</h2></div></div>
+<div class="intelgrid"><div><small>Bibliothèque initiale</small><b id="cardCount">—</b><p>Fiches avec sources, limites et tests proposés.</p></div><div><small>Moteur local</small><b>SMA 10 / 30</b><p>Les autres stratégies restent à valider.</p></div></div>
+<h3>Base de connaissances</h3><input id="knowledgeFilter" type="search" placeholder="Rechercher : risque, FVG, macro…" aria-label="Rechercher dans les fiches">
+<div id="intelCards"></div>
+<p class="muted">Les recherches documentaires du serveur ne pilotent pas encore le portefeuille. Les connaissances et la simulation ne garantissent pas la rentabilité.</p>
+<div id="serverModules"></div>
+</section>
+<section class="card wide" id="settingsPanel" hidden>
+<small>Contrôle de la simulation</small><h2>Réglages</h2>
+<div class="settings-summary"><p>Capital initial <b>100 € fictifs</b></p><p>Décisions <b>15 minutes</b></p><p>Frais hypothétiques <b>0,40 % / opération</b></p><p>Arrêt sur recul <b>10 % observé</b></p><p>Exposition initiale par entrée <b>25 % maximum</b></p></div>
+<h3>Session</h3><p>Une fois démarrée, la simulation reste activée jusqu’à son arrêt ou au blocage du risque. Elle reprend à la réouverture de la page, avec le dernier portefeuille enregistré.</p>
+<p>Pour fonctionner jour et nuit sans Safari, ATLAS aura besoin d’un serveur permanent.</p>
+<div id="resetSlot"></div>
+<div id="rulesSlot"></div>
+<h3>Tests historiques</h3><p>Comparer des stratégies sur des cours passés et étudier le coût des frais. Ce laboratoire est indépendant du portefeuille fictif en cours.</p>
+<button data-tab="lab">Ouvrir le laboratoire</button>
+</section>
+<dialog id="chartDialog"><div class="section-head"><div><small>Kraken · clôtures 15 min</small><h2 id="chartTitle"></h2></div><button id="closeChart" aria-label="Fermer">✕</button></div>
+<div class="chart-head"><strong id="chartPrice">—</strong><small id="chartTime">—</small></div>
+<svg id="bigChart" viewBox="0 0 640 360" role="img" aria-label="Graphique interactif ; glisser pour sélectionner une bougie"></svg>
+<div class="chart-controls"><button id="zoomOut">−</button><label>Nombre de bougies<input id="chartRange" type="range" min="10" max="120" value="60"></label><button id="zoomIn">+</button></div>
+<p class="muted">Glisse sur le graphique pour lire le cours et l’heure. Pince avec deux doigts ou utilise le zoom. Les marqueurs A/V indiquent les achats et ventes simulés visibles sur cette période.</p>
+</dialog>
