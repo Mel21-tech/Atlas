@@ -1,18 +1,24 @@
-# ATLAS 1.6 • Laboratoire de marché
+# ATLAS 1.7 • Laboratoire de marché
 
 ## Premier essai
-Décompresser l’archive. Ouvrir index.html dans un navigateur. Aucun compte requis. Les graphiques initiaux sont fictifs et chaque intervalle a sa propre série indépendante. Sélectionner SMA, RSI ou Cassure pour changer la courbe et le journal. Le CSV est lu localement dans le navigateur. Les deux autres sources nécessitent le serveur Python.
+Décompresser l’archive. Ouvrir index.html dans un navigateur. Aucun compte requis. Les graphiques initiaux sont fictifs et chaque intervalle a sa propre série indépendante. Sélectionner SMA, RSI ou Cassure pour changer la courbe et le journal. Le CSV est lu localement dans le navigateur. La page autonome peut interroger Kraken directement si le navigateur et le réseau le permettent. La version Python utilise son propre connecteur.
 
 ## Version complète sur Windows
 Installer Python 3.12 64 bits, ouvrir PowerShell dans le dossier du projet et exécuter `.\Demarrer.ps1`. Ouvrir http://127.0.0.1:8000 et saisir le jeton temporaire affiché dans le terminal. Ctrl+C pour arrêter. Les secrets ne sont pas inclus. Le poste doit rester allumé pendant l’utilisation. Aucune clé IA nécessaire pour le laboratoire.
 
-- Kraken • choisir XBTUSD ou ETHUSD puis Actualiser. La requête publique écarte la dernière bougie. Accès réseau et disponibilité du fournisseur requis.
+- Kraken • choisir XBTEUR ou ETHEUR puis Actualiser. La requête publique écarte la dernière bougie. Accès réseau et disponibilité du fournisseur requis.
 - MT5 • ouvrir le terminal Windows sur un compte démo, afficher le symbole dans l’observation du marché et lancer `.\Demarrer.ps1 -MT5` à la place. Choisir MT5, saisir le symbole exact du courtier, par exemple EURUSD, puis Actualiser. Les cours concernent ce symbole. Les positions et exécutions des 30 derniers jours concernent tout le compte démo. Le résultat par exécution additionne profit, swap, commission et frais. Les mouvements de solde séparés ne sont pas inclus. Une exécution n’est pas un aller-retour. Aucun mot de passe à saisir dans ATLAS. En présence de plusieurs terminaux, vérifier celui qui est ouvert. Aucun ordre envoyé, aucun compte réel accepté. Le connecteur local ne fonctionne pas dans le conteneur Linux.
 - CSV • pour les autres actifs, préparer 120 à 20 000 bougies déjà closes, ordonnées, séparées par virgules, décimales avec point. Date d’ouverture YYYY-MM-DD ou ISO UTC terminée par Z. En-tête exact `date,open,high,low,close,volume`. Régler la période correspondante. Le logiciel ne rééchantillonne pas ces données. Le module historique SMA V1 avec date,close conserve son import séparé.
 
 ## Installation depuis TradeIA
 
 Télécharger le ZIP depuis Code > Download ZIP, puis extraire le dossier. Pour cloner le dépôt avec Git, utiliser `git clone https://github.com/Mel21-tech/TradeIA.git`. Le dépôt est public. Conserver les clés et bases locales hors du dépôt. GitHub Pages peut servir la démo statique, les flux connectés et la veille nécessitent le serveur Python.
+
+## Profils iPad et Mac
+
+Le laboratoire principal simule 100 € par scénario. Les tests sont indépendants. Les séries fictives sont différentes selon la durée. Pour le CSV, fournir des bougies closes alignées UTC du bon intervalle. Les prix non libellés en euros sont traités à parité constante, sans conversion réelle. Le module SMA historique séparé garde son capital initial de 10 000 unités.
+
+Les raccourcis choisissent des conventions expérimentales. Scalping sur 1 minute avec sortie à la première ouverture disponible après 5 minutes. Day trading sur 15 minutes ou 1 heure. Dans les deux cas, liquidation programmée à la clôture de la dernière barre du jour UTC si présente. Des interruptions de cotation peuvent prolonger la position. Swing sur 4 heures ou 1 jour sans plafond de durée. Le comparateur Indice reste investi. Aucune exécution en direct. Les frais sont illustratifs, sans minimum de commission, latence, carnet ou contrainte de taille minimale. La page effectue une simulation à la demande, sans surveillance continue.
 
 ## Interpréter le laboratoire
 Moyennes simples sur clôtures. RSI et ATR 14 avec lissage de Wilder. MACD 12/26 et signal 9 par moyennes exponentielles initialisées par moyenne simple. Support et résistance = extrêmes des 20 barres précédentes. FVG = non-recouvrement des extrêmes avec la bougie t−2. BOS = clôture hors de cette plage de 20 barres. Ce sont des conventions expérimentales. Les alertes de volume relatif inférieur à 0,5, ATR supérieur à 3 %, données anciennes ou irrégulières restent indicatives.

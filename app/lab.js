@@ -31,19 +31,21 @@ function metrics(a,fast,slow){
  fvg:l>a[i-2][2]?'Haussier':h<a[i-2][3]?'Baissier':'Absent',bos:p>hi?'Haussier':p<lo?'Baissier':'Absent',macd:m[i-25]}
  }).map((point,i)=>point&&({...point,signal:signal[i-25]}))
 }
-function simulate(a,z,mode,start,end,fee,exposure,limit){
- let cash=10000,units=0,peak=cash,dd=0,halt=false,ledger=[],curve=[];
+function simulate(a,z,mode,start,end,fee,exposure,limit,minutes=240){
+ let entered=0,cash=100,units=0,peak=cash,dd=0,halt=false,ledger=[],curve=[];
  for(let i=start;i<end;i++){
  const [t,o,,,p]=a[i],s=z[i-1],prev=a[i-1][4];
- const want=!halt&&(mode==='Indice'||(mode==='SMA'?s.fast>s.slow:mode==='RSI'?(units?s.rsi<55:s.rsi<30):(units?prev>=s.lo:prev>s.hi)));
+ const expired=mode!=='Indice'&&units&&minutes===1&&t-entered>=300;
+ const want=!expired&&!halt&&(mode==='Indice'||(mode==='SMA'?s.fast>s.slow:mode==='RSI'?(units?s.rsi<55:s.rsi<30):(units?prev>=s.lo:prev>s.hi)));
  function sell(px,reason){cash+=units*px*(1-fee);units=0;ledger.push([t,reason,px,cash])}
- if(units&&!want)sell(o,halt?'Arrêt simulé':'Vente');
- else if(!units&&want){units=cash*exposure/(o*(1+fee));cash*=1-exposure;ledger.push([t,'Achat',o,cash+units*o])}
+ if(units&&!want)sell(o,halt?'Arrêt simulé':expired?'Durée maximale':'Vente');
+ else if(!units&&want){entered=t;units=cash*exposure/(o*(1+fee));cash*=1-exposure;ledger.push([t,'Achat',o,cash+units*o])}
+ if(units&&mode!=='Indice'&&minutes<=60&&(t%86400)+minutes*60>=86400)sell(p,'Fin UTC');
  if(i===end-1&&units)sell(p,'Fin · clôture');
  const eq=cash+units*p;peak=Math.max(peak,eq);dd=Math.max(dd,1-eq/peak);curve.push(eq);
  if(dd>=limit&&mode!=='Indice')halt=true
  }
- return {net:tail(curve)/10000-1,dd,halt,ledger,curve}
+ return {net:tail(curve)/100-1,dd,halt,ledger,curve}
 }
 let rows=[],label='',account=null,period=60;
 const date=t=>new Date(t*1000).toISOString().slice(0,16).replace('T',' ');
@@ -86,12 +88,14 @@ function analyze(){
  const el=document.createElement('div');const small=document.createElement('small');small.textContent=name;el.append(small,document.createTextNode(value));by('facts').append(el)}
  graph(a.slice(-80));
  const modes=['SMA','RSI','Cassure','Indice'],mode=by('strategy').value;
- const run=(m,start,end,b)=>simulate(a,z,m,start,end,b/10000,exp/100,risk/100);
+ const run=(m,start,end,b)=>simulate(a,z,m,start,end,b/10000,exp/100,risk/100,period);
  const res=run(mode,split,a.length,cost);
  table('scores',['Méthode','Début','Test final','Coûts × 2','Recul max.','Ordres'],modes.map(m=>{
  const r=run(m,split,a.length,cost);return [m,pct(run(m,60,split,cost).net),pct(r.net),pct(run(m,split,a.length,cost*2).net),pct(r.dd),r.ledger.length]}));
  graph(res.curve,true);
- show('report',mode+' · '+date(a[split][0])+' UTC → '+fmt(tail(res.curve))+' unités'+(res.halt?' · seuil de recul atteint':''));
+ const stress=run(mode,split,a.length,cost*2);
+ show('costImpact','Résultat net '+(res.net*100).toFixed(2)+' € · Coûts doublés '+(stress.net*100).toFixed(2)+' € · Recul maximal '+pct(res.dd));
+ show('report',mode+' · '+date(a[split][0])+' UTC → '+tail(res.curve).toFixed(2)+' €'+(res.halt?' · seuil de recul atteint':''));
  table('trades',['Ouverture bougie UTC','Action','Prix','Capital après opération'],res.ledger.map(([t,side,px,e])=>[date(t),side,fmt(px),fmt(e)]));
  by('mtPanel').hidden=!account;
  if(account){
@@ -99,9 +103,25 @@ function analyze(){
  table('positions',['Position','Volume','Résultat ouvert'],account.positions);
  table('deals',['UTC','Actif','Sens','Lots','Prix','Net exécution'],account.deals.map(([t,...rest])=>[date(t),...rest]).reverse())}
 }
+function horizon(){
+ const n=+by('period').value;
+ for(const [id,active] of [['scalp',n===1],['day',n===15||n===60],['swing',n>=240]])by(id).setAttribute('aria-pressed',String(active));
+ show('horizon',n===1?'Simulation à la minute, sans carnet ni latence. Sortie au premier cours disponible après 5 minutes.':n<=60?'Sortie à la clôture de la dernière bougie UTC sur série continue.':'Les positions peuvent rester ouvertes plusieurs jours.');
+}
+async function publicBars(symbol,minutes){
+ if(!['XBTEUR','ETHEUR'].includes(symbol))throw Error('Choisis XBTEUR ou ETHEUR pour la simulation en euros.');
+ try{
+ const r=await fetch('https://api.kraken.com/0/public/OHLC?pair='+symbol+'&interval='+minutes,{credentials:'omit',signal:AbortSignal.timeout(15000)});
+ const obj=await r.json();if(!r.ok||obj.error.length)throw Error();
+ const data=Object.values(obj.result).find(Array.isArray);
+ return {rows:data.slice(0,-1).map(b=>[0,1,2,3,4,6].map(i=>Number(b[i])))}
+ }catch{throw Error('Flux Kraken indisponible dans ce navigateur. Choisis CSV ou Fictif.')}
+}
 async function loadMarket(){
+ horizon();
  const venue=by('venue').value,sym=by('symbol').value.trim(),button=by('refresh');
- button.disabled=true;rows=[];account=null;by('results').hidden=true;show('labMsg','Lecture…');
+ const controls=['venue','period','symbol','ohlc','scalp','day','swing','refresh'];
+ controls.forEach(id=>by(id).disabled=true);rows=[];account=null;by('results').hidden=true;show('labMsg','Lecture…');
  try{
  period=+by('period').value;
  if(venue==='Fictif'){rows=valid(sample(period));label='SIMULATION · série fictive '+period+' min'}
@@ -111,19 +131,20 @@ async function loadMarket(){
  if(head.trim().toLowerCase()!=='date,open,high,low,close,volume')throw Error('En-tête attendu : date,open,high,low,close,volume');
  rows=valid(lines.map(line=>{const [d,...v]=line.split(',');if(v.length!==5||v.some(x=>!x.trim())||!(/^\d{4}-\d\d-\d\d$/.test(d)||/Z$/.test(d)))throw Error('Date ISO UTC ou colonnes invalides');return [Date.parse(d)/1000,...v.map(Number)]}));label='CSV · '+file.name
  }else{
- if(!document.getElementById('token'))throw Error('Ouvre la version Python pour les flux connectés.');
- const data=await api('/api/market',{venue,symbol:sym,minutes:period});rows=valid(data.rows);account=data.account;label=venue+' · '+sym+' · '+period+' min'+(account?' · volumes de ticks':'')}
+ if(venue==='MT5'&&!by('token'))throw Error('MT5 en lecture seule nécessite le serveur Windows.');
+ const data=!by('token')?await publicBars(sym,period):await api('/api/market',{venue,symbol:sym,minutes:period});rows=valid(data.rows);account=data.account;label=venue+' · '+sym+' · '+period+' min'+(account?' · volumes de ticks':'')}
  analyze()
- }catch(e){show('labMsg',e.message)}finally{button.disabled=false}
+ }catch(e){show('labMsg',e.message)}finally{controls.forEach(id=>by(id).disabled=false)}
 }
 function selectSource(){
  const v=by('venue').value;
  by('symbol').hidden=!['MT5','Kraken'].includes(v);by('ohlc').hidden=v!=='CSV';
- by('symbol').value=v==='MT5'?'EURUSD':'XBTUSD';
+ by('symbol').value=v==='MT5'?'EURUSD':'XBTEUR';
  by('results').hidden=true;rows=[];show('labMsg','Choisis les paramètres puis actualise.')
 }
 if(typeof document!=='undefined'){
+ for(const [id,n] of [['scalp',1],['day',15],['swing',240]])by(id).onclick=()=>{by('period').value=String(n);if(by('venue').value==='CSV'){rows=[];by('results').hidden=true;horizon();show('labMsg','Choisis un CSV correspondant à cette durée puis actualise.')}else return loadMarket()};
  by('venue').onchange=selectSource;by('refresh').onclick=loadMarket;
- for(const id of ['period','symbol','ohlc'])by(id).onchange=()=>{rows=[];by('results').hidden=true;show('labMsg','Actualise la série.')};
+ for(const id of ['period','symbol','ohlc'])by(id).onchange=()=>{horizon();rows=[];by('results').hidden=true;show('labMsg','Actualise la série.')};
  by('settings').onchange=analyze;selectSource();loadMarket()
 }

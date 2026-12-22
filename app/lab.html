@@ -1,6 +1,8 @@
 <section class="card wide" id="marketLab">
-<small>01 &nbsp; / &nbsp; MARCHÉS &nbsp; • &nbsp; LECTURE SEULE</small><h2>Analyse de marché</h2>
-<div class="tools"><select id="venue" aria-label="Source"><option>Fictif</option><option>CSV</option><option>Kraken</option><option>MT5</option></select><input id="symbol" aria-label="Symbole"><input id="ohlc" type="file" accept=".csv" aria-label="Fichier OHLCV"><select id="period" aria-label="Intervalle"><option value="15">15 minutes</option><option value="60" selected>1 heure</option><option value="240">4 heures</option><option value="1440">1 jour</option></select><button id="refresh">Actualiser</button></div>
+<small>01 &nbsp; / &nbsp; MARCHÉS &nbsp; • &nbsp; LECTURE SEULE</small><h2>Capital fictif · 100 €</h2>
+<div id="horizons"><button id="scalp">Scalping<small>1 min · 5 min max.</small></button><button id="day">Day trading<small>15 min · fin UTC</small></button><button id="swing">Swing<small>4 h · plusieurs jours</small></button></div>
+<small id="horizon"></small>
+<div class="tools"><select id="venue" aria-label="Source"><option>Fictif</option><option>CSV</option><option>Kraken</option><option>MT5</option></select><input id="symbol" aria-label="Symbole"><input id="ohlc" type="file" accept=".csv" aria-label="Fichier OHLCV"><select id="period" aria-label="Intervalle"><option value="1">1 minute</option><option value="15" selected>15 minutes</option><option value="60">1 heure</option><option value="240">4 heures</option><option value="1440">1 jour</option></select><button id="refresh">Actualiser</button></div>
 <p id="labMsg" role="status"></p>
 <div id="settings" class="tools">
 <label>Stratégie<select id="strategy"><option>SMA</option><option>RSI</option><option>Cassure</option></select></label>
@@ -11,9 +13,9 @@
 <svg id="pricePlot" viewBox="0 0 1070 290" aria-label="80 dernières bougies"></svg>
 <div id="facts"></div><p id="flags"></p>
 <small>02 &nbsp; / &nbsp; LABORATOIRE</small><h2>Comparaison des stratégies</h2>
-<p>Capital fictif de 10 000 unités par période. Test sur les 30 % finaux. La ligne Indice conserve le même actif sans arrêt anticipé.</p>
+<p>Capital fictif de 100 € par période. Test sur les 30 % finaux. La ligne Indice conserve le même actif sans arrêt anticipé.</p>
 <div class="scroll"><table id="scores"></table></div>
-<h3 id="report"></h3><svg id="equityPlot" viewBox="0 0 1070 290" aria-label="Capital simulé"></svg>
+<p id="costImpact"></p><h3 id="report"></h3><svg id="equityPlot" viewBox="0 0 1070 290" aria-label="Capital simulé"></svg>
 <details><summary>Journal des opérations simulées</summary><div class="scroll"><table id="trades"></table></div></details>
 <p>Les signaux utilisent les bougies closes. Entrée ou sortie à l’ouverture suivante, liquidation à la dernière clôture. Les coûts sont forfaitaires. Les résultats passés ne garantissent aucun gain.</p>
 <section id="mtPanel" hidden><h2 id="account"></h2><div class="scroll"><table id="positions"></table><h3>Exécutions du compte · 30 jours</h3><table id="deals"></table></div></section>

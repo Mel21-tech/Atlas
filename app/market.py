@@ -10,7 +10,7 @@ router=APIRouter()
 class Query(BaseModel):
     venue:Literal['Kraken','MT5']
     symbol:str=Field(pattern=r'^[A-Za-z0-9._#-]{1,24}$')
-    minutes:Literal[15,60,240,1440]
+    minutes:Literal[1,15,60,240,1440]
 
 def check(rows):
     if len(rows)<120:
@@ -23,8 +23,8 @@ def check(rows):
     return rows
 
 def kraken(q):
-    if q.symbol not in ('XBTUSD','ETHUSD'):
-        raise ValueError('Kraken • choisir XBTUSD ou ETHUSD')
+    if q.symbol not in ('XBTEUR','ETHEUR','XBTUSD','ETHUSD'):
+        raise ValueError('Kraken • choisir XBTEUR ou ETHEUR')
     response=httpx.get('https://api.kraken.com/0/public/OHLC',params={'pair':q.symbol,'interval':q.minutes},timeout=12)
     response.raise_for_status()
     obj=response.json()
@@ -37,7 +37,7 @@ def snapshot(q,mt):
     acc=mt.account_info()
     if not acc or acc.trade_mode!=getattr(mt,'ACCOUNT_TRADE_MODE_DEMO',0):
         raise ValueError('Compte de démonstration MT5 obligatoire')
-    tf=getattr(mt,'TIMEFRAME_'+{15:'M15',60:'H1',240:'H4',1440:'D1'}[q.minutes])
+    tf=getattr(mt,'TIMEFRAME_'+{1:'M1',15:'M15',60:'H1',240:'H4',1440:'D1'}[q.minutes])
     bars=mt.copy_rates_from_pos(q.symbol,tf,1,700)
     end=datetime.now(timezone.utc)
     deals=mt.history_deals_get(end-timedelta(days=30),end)

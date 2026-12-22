@@ -8,3 +8,10 @@
 .scroll{overflow:auto;max-height:400px}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:14px}
 td,th{padding:13px 10px;border-bottom:1px solid #25364b;text-align:right}td:first-child,th:first-child{text-align:left}th{color:#94afc8}summary{cursor:pointer}#marketLab #labMsg{color:#81e7cd;overflow-wrap:anywhere}
 @media(max-width:600px){main{padding:14px 10px}.card{padding:15px}#facts{grid-template-columns:1fr 1fr}#facts div{font-size:13px;padding:10px}header{gap:15px}header small{font-size:10px}}
+
+#horizons{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#marketLab #horizons button{background:#162e44;color:#d4e4ff;padding:14px 3px;font-size:clamp(12px,2vw,16px)}
+#marketLab #horizons button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #61e4bc;color:#61e4bc;background:#103433}
+#horizons small{display:block;font-weight:400;font-size:11px;margin-top:6px;color:#acc3d4}
+#horizon{display:block;margin:14px 0;line-height:1.55}
+#marketLab select,#marketLab input{font-size:16px;min-height:44px}
