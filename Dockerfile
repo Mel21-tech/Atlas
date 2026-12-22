@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-COPY engine.py market.py server.py /app/
+COPY requirements.txt /app/
+RUN pip install --no-cache-dir -r requirements.txt
+COPY engine.py market.py news.py push.py server.py /app/
 COPY static /app/static
 RUN useradd --system --uid 10001 --create-home atlas && mkdir -p /data && chown -R atlas:atlas /data /app
 USER atlas

@@ -1,12 +1,15 @@
 """Run: python server.py [--demo]. A durable paper engine, separate from HTTP."""
-import os, argparse, threading, time, sqlite3, json, hmac, base64, mimetypes, csv, io, math
+import os, argparse, threading, time, sqlite3, json, hmac, hashlib, secrets, gzip, queue, csv, io
+from http.cookies import SimpleCookie
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlparse, parse_qs
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import engine as E
-from market import Kraken, Demo, validate
+import news as N
+import push as P
+from market import Kraken, Demo, validate, label
 
 BASE=Path(__file__).resolve().parent
 PARIS=ZoneInfo("Europe/Paris")
@@ -22,9 +25,23 @@ class Store:
         CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS analyses (symbol TEXT, frame INTEGER, data TEXT NOT NULL, PRIMARY KEY(symbol,frame));
         CREATE TABLE IF NOT EXISTS charts (symbol TEXT, frame INTEGER, data TEXT NOT NULL, PRIMARY KEY(symbol,frame));
-        CREATE TABLE IF NOT EXISTS equity (t INTEGER PRIMARY KEY, value REAL NOT NULL);
+        CREATE TABLE IF NOT EXISTS equity (t INTEGER PRIMARY KEY, value REAL NOT NULL, bench REAL);
+        CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS news (id TEXT PRIMARY KEY, t REAL NOT NULL, data TEXT NOT NULL);
         """)
         if not self.db.execute("SELECT id FROM state").fetchone(): self.save(E.fresh(),[])
+    def get(self,k,default=None):
+        with self.lock:
+            r=self.db.execute("SELECT data FROM kv WHERE k=?",(k,)).fetchone()
+            return json.loads(r[0]) if r else default
+    def put(self,k,v):
+        with self.lock,self.db: self.db.execute("INSERT OR REPLACE INTO kv VALUES(?,?)",(k,dumps(v)))
+    def add_news(self,items,now):
+        with self.lock,self.db:
+            self.db.executemany("INSERT OR REPLACE INTO news VALUES(?,?,?)",[(i["id"],i["t"],dumps(i)) for i in items])
+            self.db.execute("DELETE FROM news WHERE t<?",(now-N.KEEP,))
+    def news(self):
+        with self.lock: return [json.loads(r[0]) for r in self.db.execute("SELECT data FROM news ORDER BY t DESC LIMIT 1500")]
     def state(self):
         with self.lock: return json.loads(self.db.execute("SELECT data FROM state WHERE id=1").fetchone()[0])
     def save(self,s,events,analysis=None,chart=None):
@@ -38,7 +55,7 @@ class Store:
                 sym,frame,b=chart
                 self.db.execute("INSERT OR REPLACE INTO charts VALUES(?,?,?)",(sym,frame,dumps(b)))
             if s["heartbeat"]: 
-                self.db.execute("INSERT OR REPLACE INTO equity VALUES(?,?)",(int(s["heartbeat"]//60)*60,E.equity(s)))
+                self.db.execute("INSERT OR REPLACE INTO equity VALUES(?,?,?)",(int(s["heartbeat"]//60)*60,E.equity(s),s.get("bench")))
     def history(self,limit=100,offset=0,before=None):
         with self.lock:
             rows=self.db.execute("SELECT id,data FROM events WHERE id < ? ORDER BY id DESC LIMIT ? OFFSET ?",(before or 9223372036854775807,limit,offset)).fetchall()
@@ -63,16 +80,155 @@ class Store:
         with self.lock:
             n=self.db.execute("SELECT count(*) FROM events").fetchone()[0]
             rs=self.db.execute("SELECT count(*),coalesce(sum(json_extract(data,'$.net')),0),coalesce(sum(json_extract(data,'$.net')>0),0) FROM events WHERE json_extract(data,'$.type')='VENTE'").fetchone()
-            curve=self.db.execute("SELECT * FROM equity ORDER BY t DESC LIMIT 1000").fetchall()
+            # Whole history, thinned to about 400 points (last value of each slot).
+            lo,hi=self.db.execute("SELECT min(t),max(t) FROM equity").fetchone()
+            step=max(60,((hi or 0)-(lo or 0))//400)
+            curve=self.db.execute("SELECT max(t),value,bench FROM equity GROUP BY t/?",(step,)).fetchall()
             analyzed=self.db.execute("SELECT count(DISTINCT symbol) FROM analyses").fetchone()[0]
             return dict(events=n,closed=rs[0],net=rs[1],wins=rs[2],analyzed=analyzed,
-                curve=[list(r) for r in reversed(curve)])
+                curve=[list(r) for r in curve])
+    def closed(self):
+        with self.lock:
+            rows=self.db.execute("""SELECT id,json_extract(data,'$.symbol'),json_extract(data,'$.name'),json_extract(data,'$.time'),json_extract(data,'$.net'),
+                json_extract(data,'$.budget'),json_extract(data,'$.fee'),json_extract(data,'$.opened'),json_extract(data,'$.reason'),json_extract(data,'$.analysis.choice')
+                FROM events WHERE json_extract(data,'$.type')='VENTE' ORDER BY id""").fetchall()
+            keys=("id","symbol","name","time","net","budget","fee","opened","reason","strategy")
+            return [dict(zip(keys,r)) for r in rows]
+    def equity_range(self):
+        with self.lock: return [r[0] for r in self.db.execute("SELECT value FROM equity ORDER BY t")]
 
+def money(v): return f"{v:,.2f}".replace(","," ").replace(".",",")+" $"
+def signed(v): return ("+" if v>=0 else "−")+money(abs(v))
+def short_price(v): return (f"{v:.2f}" if v>=1 else f"{v:.6g}").replace(".",",")
+WHY={"Tendance":"la tendance monte","Cassure":"le prix vient de dépasser un plafond avec beaucoup de volume","Retour à la moyenne":"le prix est anormalement bas par rapport à sa moyenne"}
+END={"Take profit":"l'objectif est atteint","Stop loss":"le prix est tombé au seuil de protection","Stop suiveur":"le prix a reculé après avoir monté, donc le stop suiveur a joué",
+     "Durée maximale":"la durée maximale est écoulée","Limite globale / arrêt manuel":"tu as demandé l'arrêt, ou la limite de perte globale est atteinte"}
+def plain(e,name):
+    """One simple sentence per trade."""
+    if e["type"]=="ACHAT":
+        n=e["analysis"].get("news") or {};extra=""
+        if n.get("known"): extra=" et l'actu est bonne" if n["tone"]=="positive" else ", malgré une actu mitigée (mise réduite)" if n["factor"]<1 else " et rien d'inquiétant dans l'actu"
+        return f"J'ai acheté {name} pour {money(e['budget'])} parce que {WHY.get(e['analysis']['choice'],'un signal est validé')}{extra}. Je vends à {short_price(e['take'])} si ça monte, ou à {short_price(e['stop'])} si ça baisse."
+    if e["type"]=="VENTE": return f"J'ai vendu {name} parce que {END.get(e['reason'],e['reason'])}. Résultat : {signed(e['net'])}."
+    return e["reason"]
+def summarize(closed,values,start):
+    """Figures of the statistics page."""
+    wins=[c["net"] for c in closed if c["net"]>0];losses=[c["net"] for c in closed if c["net"]<=0]
+    def group(key):
+        out={}
+        for c in closed:
+            g=out.setdefault(c[key] or "—",dict(name=c[key] or "—",count=0,wins=0,net=0.0));g["count"]+=1;g["wins"]+=c["net"]>0;g["net"]+=c["net"]
+        return sorted(out.values(),key=lambda g:g["net"],reverse=True)
+    peak,draw=start,0.0
+    for v in values: peak=max(peak,v);draw=max(draw,1-v/peak)
+    n=len(closed);pick=lambda c:dict(id=c["id"],name=c["name"] or c["symbol"],net=c["net"],time=c["time"])
+    return dict(count=n,wins=len(wins),win_rate=len(wins)/n if n else None,net=sum(c["net"] for c in closed),
+        average_win=sum(wins)/len(wins) if wins else None,average_loss=sum(losses)/len(losses) if losses else None,
+        profit_factor=sum(wins)/-sum(losses) if losses and sum(losses)<0 else None,duration=sum(c["time"]-c["opened"] for c in closed)/n if n else None,
+        best=pick(max(closed,key=lambda c:c["net"])) if n else None,worst=pick(min(closed,key=lambda c:c["net"])) if n else None,
+        drawdown=draw,markets=group("name"),strategies=group("strategy"),reasons=group("reason"))
+
+NEWS_EVERY=600
+DOWN_AFTER=600
 class Service:
     def __init__(self,store,feed,demo,interval=30):
         self.store=store; self.feed=feed; self.demo=demo; self.interval=interval
         self.cat={};self.quotes={};self.cat_at=0;self.queue=[];self.scan_index=0;self.priority_index=0;self.urgent=None;self.running=True
-        self.lock=threading.RLock()
+        self.lock=threading.RLock();self.started=time.time()
+        self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
+        self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
+        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False),**store.get("prefs",{}))
+        self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
+        self.vapid=store.get("vapid")
+        if not self.vapid: self.vapid=P.new_key();store.put("vapid",self.vapid)
+    # --- notifications -------------------------------------------------
+    def notify(self,title,body,tag,url="/"):
+        try:self.outbox.put_nowait(dict(title=title,body=body,tag=tag,url=url))
+        except queue.Full:pass
+    def push_loop(self):
+        while self.running:
+            try:msg=self.outbox.get(timeout=2)
+            except queue.Empty:continue
+            try:self.deliver(msg)
+            except Exception as e:print("Notification : "+str(e)[:160],flush=True)
+    def deliver(self,msg):
+        gone=[];errors=[]
+        subs=self.store.get("subs",[])
+        for sub in subs:
+            r=P.send(sub,msg,self.vapid)
+            if r=="gone":gone.append(sub["endpoint"])
+            elif r!="ok":errors.append(r)
+        if gone:
+            with self.lock:self.store.put("subs",[x for x in self.store.get("subs",[]) if x["endpoint"] not in gone])
+        if errors:print("Notification refusée : "+"; ".join(errors)[:300],flush=True)
+        return dict(sent=len(subs)-len(gone)-len(errors),errors=errors)
+    def subscribe(self,sub):
+        sub=P.check(sub)
+        with self.lock:
+            subs=[x for x in self.store.get("subs",[]) if x["endpoint"]!=sub["endpoint"]]
+            self.store.put("subs",(subs+[sub])[-10:])
+    def unsubscribe(self,endpoint):
+        with self.lock:self.store.put("subs",[x for x in self.store.get("subs",[]) if x["endpoint"]!=endpoint])
+    def finish(self,e):
+        """Complete an event with a readable name and sentence, then notify."""
+        base=self.cat.get(e["symbol"],{}).get("base",e["symbol"]);e["name"]=label(base);e["plain"]=plain(e,e["name"])
+        if e["type"]=="ACHAT":self.notify("Atlas a pris position sur "+e["name"],e["plain"],e["trade_id"]+"-in")
+        elif e["type"]=="VENTE":self.notify(("Gain " if e["net"]>=0 else "Perte ")+signed(e["net"])+" sur "+e["name"],e["plain"],e["trade_id"]+"-out")
+        return e
+    def daily(self,s,now):
+        """Evening summary, once a day from 20:00 Paris time."""
+        local=datetime.fromtimestamp(now,PARIS);day=local.date().isoformat()
+        if local.hour<20 or self.store.get("summary")==day:return
+        self.store.put("summary",day)
+        midnight=local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+        done=[c for c in self.store.closed() if c["time"]>=midnight];total=E.equity(s)
+        trades=f"{len(done)} vente{'s' if len(done)>1 else ''} ({signed(sum(c['net'] for c in done))})" if done else "aucune vente"
+        bench=f" Bitcoin seul : {money(s['bench'])}." if s.get("bench") else ""
+        self.notify("Bilan du soir : "+signed(total-s["day_start"]),f"Portefeuille fictif {money(total)}, {trades}, {len(s['positions'])} position(s) ouverte(s).{bench}","bilan-"+day)
+    def benchmark(self,s,q):
+        """What the same starting capital would be worth, held in Bitcoin since day one."""
+        sym=next((k for k,m in self.cat.items() if m["base"]==("DEMO-A" if self.demo else "BTC")),None)
+        if not sym or sym not in q:return
+        if not s.get("bench_qty"):s["bench_qty"]=E.START/(E.fee_price(q[sym]["ask"],"buy")*(1+E.FEE))
+        s["bench"]=s["bench_qty"]*q[sym]["bid"]
+    # --- news ----------------------------------------------------------
+    def news_cycle(self):
+        now=time.time();fresh=[];errors={}
+        for key,name,url,kind in N.FEEDS:
+            try:fresh+=N.parse(N.download(url),name,kind,now)
+            except Exception as e:errors[name]=str(e)[:100]
+        self.store.add_news(fresh,now);items=self.store.news()
+        past=self.store.get("tension",[]);world=N.climate(items,past,now)
+        if world["level"]!="Inconnu" and (not past or now-past[-1][0]>=3600):
+            past=[p for p in past if now-p[0]<=14*N.DAY]+[[now,world["tension"]]];self.store.put("tension",past)
+        with self.lock:
+            if self.world["level"]!="Extrême" and world["level"]=="Extrême":
+                self.notify("Tension mondiale extrême","Atlas suspend les nouveaux achats, sauf l'or. Les protections restent actives.","tension")
+            self.items=items;self.world=world;self.news_errors=errors
+            if len(errors)<len(N.FEEDS):self.news_at=now
+    def news_loop(self):
+        while self.running:
+            try:self.news_cycle()
+            except Exception as e:print("Actualités : "+str(e)[:160],flush=True)
+            time.sleep(NEWS_EVERY)
+    def verdict(self,sym,now):
+        m=self.cat[sym]
+        # Old headlines are no information: after 6 h without any feed they are ignored.
+        if now-self.news_at>6*3600:return N.assess([],N.climate([],[],now),m["base"],m["category"],now)
+        return N.assess(self.items,self.world,m["base"],m["category"],now)
+    # --- preferences ----------------------------------------------------
+    def banned(self,sym):
+        return sym in self.prefs["blacklist"] or (self.prefs["memes"] and self.cat.get(sym,{}).get("meme",False))
+    def set_pref(self,body):
+        with self.lock:
+            p=json.loads(json.dumps(self.prefs))
+            if "memes" in body:p["memes"]=body["memes"] is True
+            if "symbol" in body:
+                sym=body["symbol"];lst=body.get("list")
+                if sym not in self.cat or lst not in ("favorites","blacklist","none"):raise ValueError("Préférence invalide")
+                for k in ("favorites","blacklist"):p[k]=[x for x in p[k] if x!=sym]
+                if lst!="none":p[lst].append(sym)
+            self.prefs=p;self.store.put("prefs",p)
     def quote_cycle(self):
         now=time.time()
         if not self.cat or now-self.cat_at>3600:
@@ -85,17 +241,28 @@ class Service:
         with self.lock:
             self.quotes=q
             s=self.store.state(); s["heartbeat"]=now;s["last_error"]="";s["catalog"]=len(self.cat);s["cycle"]+=1
-            es=E.manage(s,q,now,datetime.fromtimestamp(now,PARIS).date().isoformat())
+            before=s["status"]
+            es=[self.finish(e) for e in E.manage(s,q,now,datetime.fromtimestamp(now,PARIS).date().isoformat())]
+            self.benchmark(s,q)
             self.store.save(s,es)
+            if s["status"]=="locked" and before!="locked":self.notify("Atlas s'est verrouillé","Limite de perte atteinte (3 % sur la journée ou 10 % au total). Il n'achète plus rien.","verrou")
+            gap=now-self.last_beat if self.last_beat else 0
+            if self.alerted:self.notify("Atlas est reparti","Les cours arrivent de nouveau.","panne")
+            elif gap>DOWN_AFTER:self.notify("Atlas a été coupé",f"Il ne tournait plus depuis {round(gap/60)} min. Il vient de repartir.","panne")
+            self.last_beat=now;self.fail_since=None;self.alerted=False
+            stuck=s["scan_at"] and now-max(s["scan_at"],self.started)>1800
+            if stuck and not self.scan_alerted:self.notify("Atlas n'analyse plus","Aucune analyse depuis 30 min. Regarde les logs sur Railway.","analyse")
+            self.scan_alerted=bool(stuck)
+            self.daily(s,now)
     def pick(self):
         # Priority lane: liquid pairs and open positions, plus a bounded
         # chart request lane. Remaining slots rotate the entire quoted universe.
         if self.urgent and self.scan_index%5==0:
             out=self.urgent; self.urgent=None; self.scan_index+=1; return out
-        symbols=sorted(self.cat,key=lambda x:self.quotes.get(x,{}).get("volume",0),reverse=True)
+        symbols=sorted((x for x in self.cat if not self.banned(x)),key=lambda x:self.quotes.get(x,{}).get("volume",0),reverse=True)
         if self.scan_index%3==0 and symbols:
             open_symbols=list(self.store.state()["positions"])
-            priority=list(dict.fromkeys(open_symbols+symbols[:16]))
+            priority=list(dict.fromkeys(open_symbols+[x for x in self.prefs["favorites"] if x in self.cat]+symbols[:16]))
             jobs=[(sym,f) for sym in priority if sym in self.quotes for f in (15,5,60)]
             if jobs:
                 job=jobs[self.priority_index%len(jobs)];self.priority_index+=1;self.scan_index+=1;return job
@@ -125,10 +292,16 @@ class Service:
                 if len(outcomes)>=8 and sum(outcomes)<0:
                     a["explanation"]="Stratégie suspendue : bilan des dernières opérations fictives négatif."
                     a["choice"]=None
+            a["news"]=n=self.verdict(sym,now)
+            if n["known"]:
+                if n["block"] or n["factor"]<1 or n["tone"]=="négative":a["cautions"].append(n["text"])
+                elif n["tone"]=="positive":a["evidence"].append(n["text"])
             fresh=q and now-q["at"]<=45 and all(k in self.quotes and now-self.quotes[k]["at"]<=45 for k in s["positions"])
-            if fresh:
-                e,why=E.enter(s,sym,q,a,now,self.cat[sym]["minimum"],self.cat[sym]["decimals"],self.cat[sym]["costmin"])
-                if e: events.append(e);a["decision"]="ACHAT"
+            if self.banned(sym):a["decision"]="REFUS · marché sur ta liste noire"
+            elif a["choice"] and n["block"]:a["decision"]="REFUS · "+n["text"]
+            elif fresh:
+                e,why=E.enter(s,sym,q,a,now,self.cat[sym]["minimum"],self.cat[sym]["decimals"],self.cat[sym]["costmin"],n["factor"])
+                if e: a["decision"]="ACHAT";events.append(self.finish(e))
                 else:a["decision"]="REFUS · "+str(why)
             else:a["decision"]="REFUS · flux incomplet ou périmé"
             self.store.save(s,events,(sym,frame,a),(sym,frame,rows))
@@ -139,6 +312,9 @@ class Service:
             except Exception as e:
                 with self.lock:
                     self.quotes={};s=self.store.state();s["last_error"]="Flux indisponible : "+str(e)[:160];self.store.save(s,[])
+                    now=time.time();self.fail_since=self.fail_since or now
+                    if now-self.fail_since>DOWN_AFTER and not self.alerted:
+                        self.alerted=True;self.notify("Atlas ne reçoit plus les cours","Le moteur est bloqué depuis 10 min : "+str(e)[:120],"panne")
             time.sleep(max(1,self.interval-(time.monotonic()-t)))
     def scan_loop(self):
         while self.running:
@@ -154,18 +330,21 @@ class Service:
             time.sleep(max(.1,2.5-(time.monotonic()-t)))
     def snapshot(self):
         with self.lock:
-            s=self.store.state();stats=self.store.stats(); now=time.time()
+            now=time.time();s=self.store.state()
+            if now-self.stats_cache[0]>20 or self.stats_cache[1] is None:self.stats_cache=(now,self.store.stats())
+            stats=self.stats_cache[1]
             markets=[]
             for key,meta in self.cat.items():
                 q=self.quotes.get(key)
-                markets.append(dict(meta,**(q or {}),position=key in s["positions"]))
+                markets.append(dict(meta,**(q or {}),position=key in s["positions"],favorite=key in self.prefs["favorites"],banned=self.banned(key),listed=key in self.prefs["blacklist"]))
             markets.sort(key=lambda m:(not m["position"],-m.get("volume",0),m["name"]))
             positions=[]
             for k,p in s["positions"].items():
                 q=self.quotes.get(k)
-                positions.append(dict(p,symbol=k,name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
+                positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=p["qty"]*E.fee_price(s["marks"].get(k,p["entry"]),"sell")*(1-E.FEE)-p["budget"]))
-            return dict(version="2.0",demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
+            return dict(version="3.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],
+                        news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])
     def control(self,action):
@@ -176,13 +355,23 @@ class Service:
             s["status"]=transitions[action][1]
             if s["status"]=="closing" and not s["positions"]:s["status"]="stop"
             self.store.save(s,[E.event("SYSTÈME","—",time.time(),"Commande : "+action)])
+    def statistics(self):
+        with self.lock:
+            s=self.store.state();out=summarize(self.store.closed(),self.store.equity_range(),E.START)
+            return dict(out,total=E.equity(s),start=E.START,bench=s.get("bench"),fees=s["fees"],open=len(s["positions"]))
+    def headlines(self):
+        with self.lock:return dict(world=self.world,at=self.news_at,errors=self.news_errors,sources=[f[1] for f in N.FEEDS],
+            items=[dict((k,i[k]) for k in ("title","source","t","link","kind","tension","mood")) for i in self.items[:60]])
+    def healthy(self):
+        beat=self.store.state()["heartbeat"];now=time.time()
+        return now-max(beat,self.started)<DOWN_AFTER
     def chart(self,sym,frame):
         with self.lock:
             if sym not in self.cat: raise ValueError("Actif inconnu")
             if frame not in E.FRAMES: raise ValueError("Période inconnue")
             rows=self.store.chart(sym,frame);a=self.store.latest(sym,frame)
             if not rows or time.time()-rows[-1][0]>frame*120: self.urgent=(sym,frame)
-            return dict(rows=rows,analysis=a,quote=self.quotes.get(sym),meta=self.cat[sym])
+            return dict(rows=rows,analysis=a,quote=self.quotes.get(sym),meta=dict(self.cat[sym],favorite=sym in self.prefs["favorites"],listed=sym in self.prefs["blacklist"],banned=self.banned(sym)),news=self.verdict(sym,time.time()))
 
 def research_csv(data,frame):
     """Research only, no connection to simulated live portfolio."""
@@ -196,51 +385,100 @@ def research_csv(data,frame):
     a=E.analyze(rows,frame,time.time())
     return dict(analysis=a,rows=rows[-720:],note="Recherche CSV indépendante ; aucune position ouverte.")
 
-def make_handler(service,username,password):
+SESSION=90*24*3600
+PUBLIC={"/login.html","/login.js","/style.css","/manifest.webmanifest","/sw.js","/icon-180.png","/icon-192.png","/icon-512.png"}
+PRIVATE={"/index.html","/app.js"}
+TYPES={".webmanifest":"application/manifest+json",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png"}
+class Gate:
+    """Password page with a signed cookie: an iPhone home-screen app keeps it, unlike Basic Auth."""
+    def __init__(self,store,password):
+        self.password=password;self.lock=threading.Lock();self.failures=[]
+        secret=store.get("session")
+        if not secret:secret=secrets.token_hex(32);store.put("session",secret)
+        self.key=hashlib.sha256((secret+password).encode()).digest()  # a new password closes every session
+    def sign(self,exp):return str(exp)+"."+hmac.new(self.key,str(exp).encode(),hashlib.sha256).hexdigest()
+    def valid(self,cookie):
+        if not self.password:return True
+        try:
+            value=SimpleCookie(cookie or "")["atlas"].value;exp=int(value.split(".")[0])
+            return exp>time.time() and hmac.compare_digest(value,self.sign(exp))
+        except Exception:return False
+    def login(self,password):
+        now=time.time()
+        with self.lock:
+            self.failures=[t for t in self.failures if now-t<300]
+            if len(self.failures)>=10:raise PermissionError("Trop d'essais. Réessaie dans 5 minutes.")
+            if not hmac.compare_digest(str(password).encode(),self.password.encode()):
+                self.failures.append(now);raise PermissionError("Mot de passe incorrect.")
+        return self.sign(int(now+SESSION))
+
+def make_handler(service,password):
+    gate=Gate(service.store,password)
     class Handler(BaseHTTPRequestHandler):
+        timeout=30
         def log_message(self,fmt,*args): pass
-        def auth(self):
-            if not password:return True
-            auth=self.headers.get("Authorization","")
-            expected="Basic "+base64.b64encode((username+":"+password).encode()).decode()
-            if hmac.compare_digest(auth,expected):return True
-            self.send_response(401);self.send_header("WWW-Authenticate",'Basic realm="Atlas privé", charset="UTF-8"'.replace("privé","prive"));self.send_header("Content-Length","0");self.end_headers();return False
-        def send(self,obj,status=200,content_type="application/json; charset=utf-8"):
+        def send(self,obj,status=200,content_type="application/json; charset=utf-8",cookie=None):
             data=obj if isinstance(obj,bytes) else dumps(obj).encode()
+            zipped=len(data)>1400 and "image" not in content_type and "gzip" in self.headers.get("Accept-Encoding","")
+            if zipped:data=gzip.compress(data,5)
             self.send_response(status);self.send_header("Content-Type",content_type);self.send_header("Content-Length",str(len(data)))
+            if zipped:self.send_header("Content-Encoding","gzip")
+            if cookie is not None:
+                secure="; Secure" if self.headers.get("X-Forwarded-Proto")=="https" else ""
+                self.send_header("Set-Cookie",f"atlas={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION if cookie else 0}"+secure)
             self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Referrer-Policy","no-referrer");self.end_headers();self.wfile.write(data)
+        def file(self,name):
+            f=BASE/"static"/name;self.send(f.read_bytes(),content_type=TYPES[f.suffix])
         def do_GET(self):
-            if not self.auth():return
             p=urlparse(self.path);q=parse_qs(p.query)
             try:
+                if p.path=="/health":ok=service.healthy();self.send({"ok":ok},200 if ok else 503);return
+                if p.path in PUBLIC:self.file(p.path[1:]);return
+                if not gate.valid(self.headers.get("Cookie")):
+                    if p.path in ("/","/index.html"):self.file("login.html")
+                    else:self.send({"error":"Connexion requise"},401)
+                    return
                 if p.path=="/api/state":self.send(service.snapshot())
+                elif p.path=="/api/stats":self.send(service.statistics())
+                elif p.path=="/api/news":self.send(service.headlines())
+                elif p.path=="/api/push":self.send({"key":P.public(service.vapid)})
                 elif p.path=="/api/history":self.send(service.store.history(min(200,max(1,int(q.get("limit",[50])[0]))),max(0,int(q.get("offset",[0])[0])),int(q["before"][0]) if "before" in q else None))
                 elif p.path=="/api/event":
                     e=service.store.event(int(q["id"][0]));self.send(e or {"error":"Introuvable"},200 if e else 404)
                 elif p.path=="/api/chart":self.send(service.chart(q["symbol"][0],int(q["frame"][0])))
-                elif p.path in ("/","/index.html","/app.js","/style.css"):
-                    f=BASE/"static"/("index.html" if p.path=="/" else p.path[1:])
-                    self.send(f.read_bytes(),content_type=mimetypes.guess_type(str(f))[0]+"; charset=utf-8")
+                elif p.path=="/":self.file("index.html")
+                elif p.path in PRIVATE:self.file(p.path[1:])
                 else:self.send({"error":"Introuvable"},404)
             except (ValueError,KeyError,IndexError) as e:self.send({"error":str(e)},400)
+            except (BrokenPipeError,ConnectionResetError):pass
             except Exception:self.send({"error":"Service indisponible"},503)
         def do_POST(self):
-            if not self.auth():return
             # No CORS. Require JSON and reject cross-origin requests (CSRF).
             if self.headers.get("Origin") and urlparse(self.headers["Origin"]).netloc!=self.headers.get("Host"):
                 self.send({"error":"Origine refusée"},403);return
             if self.headers.get("Content-Type","").split(";")[0]!="application/json":
                 self.send({"error":"JSON requis"},415);return
             try:
+                signed_in=gate.valid(self.headers.get("Cookie"))
                 n=int(self.headers.get("Content-Length","0"))
-                if not 0<n<=5_000_000:raise ValueError("Taille de requête invalide")
+                if not 0<n<=(5_000_000 if signed_in else 2000):raise ValueError("Taille de requête invalide")
                 payload=json.loads(self.rfile.read(n))
-                if self.path=="/api/control":service.control(payload["action"]);self.send({"ok":True})
+                if not isinstance(payload,dict):raise ValueError("Requête invalide")
+                if self.path=="/api/login":self.send({"ok":True},cookie=gate.login(payload.get("password","")))
+                elif not signed_in:self.send({"error":"Connexion requise"},401)
+                elif self.path=="/api/logout":self.send({"ok":True},cookie="")
+                elif self.path=="/api/control":service.control(payload["action"]);self.send({"ok":True})
+                elif self.path=="/api/prefs":service.set_pref(payload);self.send({"ok":True})
+                elif self.path=="/api/subscribe":service.subscribe(payload);self.send({"ok":True})
+                elif self.path=="/api/unsubscribe":service.unsubscribe(payload.get("endpoint"));self.send({"ok":True})
+                elif self.path=="/api/push-test":self.send(service.deliver(dict(title="Atlas",body="Les notifications marchent. Je te préviens à chaque trade.",tag="test",url="/")))
                 elif self.path=="/api/research": self.send(research_csv(payload["csv"],int(payload["frame"])))
                 else:self.send({"error":"Introuvable"},404)
+            except PermissionError as e:time.sleep(.5);self.send({"error":str(e)},403)
             except (ValueError,KeyError,TypeError) as e:self.send({"error":str(e)},400)
+            except (BrokenPipeError,ConnectionResetError):pass
             except Exception:self.send({"error":"Service indisponible"},503)
     return Handler
 
@@ -252,12 +490,15 @@ def main():
     args=parser.parse_args();demo=args.demo or os.getenv("ATLAS_DEMO")=="1";password=os.environ.get("ATLAS_PASSWORD","")
     if args.host not in ("127.0.0.1","::1","localhost") and (len(password)<12 or password=="CHANGE-ME-TO-A-UNIQUE-PASSWORD"):parser.error("Définir ATLAS_PASSWORD (12 caractères minimum) pour une écoute réseau.")
     path=Path(args.data);path.mkdir(parents=True,exist_ok=True)
-    store=Store(path/("demo.sqlite" if demo else "atlas.sqlite"))
+    # New file: the 2.0 portfolio in euros stays untouched next to it.
+    store=Store(path/("demo-usd.sqlite" if demo else "atlas-usd.sqlite"))
     svc=Service(store,Demo() if demo else Kraken(),demo,max(10,args.interval))
-    server=ThreadingHTTPServer((args.host,args.port),make_handler(svc,os.getenv("ATLAS_USER","atlas"),password))
+    server=ThreadingHTTPServer((args.host,args.port),make_handler(svc,password))
     threading.Thread(target=svc.quote_loop,daemon=True).start()
     threading.Thread(target=svc.scan_loop,daemon=True).start()
-    print(f"Atlas 2.0 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    threading.Thread(target=svc.push_loop,daemon=True).start()
+    if not demo:threading.Thread(target=svc.news_loop,daemon=True).start()
+    print(f"Atlas 3.0 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

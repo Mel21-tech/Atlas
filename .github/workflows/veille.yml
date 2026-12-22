@@ -1,0 +1,25 @@
+# Vérifie toutes les heures, depuis l'extérieur, qu'Atlas tourne encore.
+# En cas d'échec, GitHub envoie un e-mail au propriétaire du dépôt.
+# Activation : Settings > Secrets and variables > Actions > New repository secret
+#   Nom : ATLAS_URL    Valeur : l'adresse Railway (https://...up.railway.app)
+name: Atlas tourne-t-il ?
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ATLAS_URL: ${{ secrets.ATLAS_URL }}
+    steps:
+      - run: |
+          if [ -z "$ATLAS_URL" ]; then echo "Secret ATLAS_URL absent : veille inactive."; exit 0; fi
+          for essai in 1 2 3; do
+            if curl -fsS -m 20 -o /dev/null "${ATLAS_URL%/}/health"; then echo "Atlas tourne."; exit 0; fi
+            sleep 45
+          done
+          echo "::error::Atlas ne répond plus ou son moteur est bloqué."
+          exit 1

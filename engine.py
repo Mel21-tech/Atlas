@@ -1,10 +1,14 @@
-"""ATLAS 2.0: paper-only quantitative research engine (stdlib)."""
+"""ATLAS 3.0: paper-only quantitative research engine (stdlib)."""
 import math, statistics, time, json
 from dataclasses import dataclass
 
 FEE=.004          # scenario, not an actual fee quote
 SLIP=.0005        # assumption per side
-MAX_POS=4
+START=1000.     # fictional starting capital
+CURRENCY="USD"
+MAX_POS=6
+MAX_EXPOSURE=.60  # share of the portfolio invested at the same time
+POS_CAP=MAX_EXPOSURE/MAX_POS  # leaves room for all six positions
 MIN_TRADE=5.0
 FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12)}
 KINDS=("Tendance","Cassure","Retour à la moyenne")
@@ -107,7 +111,7 @@ def analyze(b,frame,now):
     if f["rsi"]>70:cautions.append("RSI élevé.")
     if f["volume_ratio"]<1:cautions.append("Volume inférieur à la moyenne.")
     if f["regime"]=="Baissier":cautions.append("Contexte baissier.")
-    cautions.append("Historique court et frais hypothétiques ; actualités et données fondamentales non disponibles.")
+    cautions.append("Historique court et frais hypothétiques ; données fondamentales non disponibles.")
     return dict(frame=frame,style=FRAMES[frame][0],bar=int(b[-1][0]),at=now,features=f,models=models,
         evidence=evidence,cautions=cautions,choice=choice["kind"] if choice else None,prob=choice["prob"] if choice else None,
         explanation=("Signal "+choice["kind"]+" et validation chronologique positive (proxy après coûts).") if choice else
@@ -115,7 +119,7 @@ def analyze(b,frame,now):
         chart=b[-120:])
 
 def fresh():
-    return dict(cash=100.,fees=0.,peak=100.,status="run",positions={},marks={},last_signal={},day="",day_start=100.,heartbeat=0,cycle=0,last_error="",catalog=0,scanned=0,scan_at=0)
+    return dict(cash=START,fees=0.,peak=START,status="run",positions={},marks={},last_signal={},day="",day_start=START,heartbeat=0,cycle=0,last_error="",catalog=0,scanned=0,scan_at=0)
 
 def equity(s): return s["cash"]+sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
 def event(kind,sym,now,reason,**kw):
@@ -149,12 +153,13 @@ def manage(s,quotes,now,day):
             events.append(event("VENTE",k,now,reason,price=px,quantity=p["qty"],fee=fee,net=pnl,
                 budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],
                 opened=p["opened"],analysis=p["analysis"],
-                review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} € ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
+                review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
             del s["positions"][k]
     if s["status"]=="closing" and not s["positions"]: s["status"]="stop"
     return events
 
-def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0):
+def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0,factor=1.0):
+    """factor (0..1) shrinks the size when the news is bad; it can never increase it."""
     if s["status"]!="run" or sym in s["positions"] or len(s["positions"])>=MAX_POS: return None,"Portefeuille / état"
     if any(k not in s["marks"] for k in s["positions"]): return None,"Valorisation incomplète"
     if not a or not a["choice"]: return None,"Pas de signal validé"
@@ -168,11 +173,11 @@ def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0):
     risk=max(1.6*f["atr"],px*.008)
     if risk>=px*.09: return None,"Volatilité excessive"
     val=equity(s); exposure=sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
-    # Risk includes friction; no leverage, 20% position, 60% aggregate.
-    budget=min(s["cash"],val*.20,max(0,val*.60-exposure),val*.005/(risk/px+2*(FEE+SLIP)))
+    # Risk includes friction; no leverage, POS_CAP per position, MAX_EXPOSURE aggregate.
+    budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)
     qty=math.floor(budget/(px*(1+FEE))*10**qty_decimals)/10**qty_decimals
     gross=qty*px; fee=gross*FEE; budget=gross+fee
-    if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec 100 €"
+    if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec le portefeuille"
     a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
     stop=px-risk; take=px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))

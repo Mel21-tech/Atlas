@@ -1,10 +1,33 @@
-# ATLAS 2.0 — moteur autonome de simulation
+# ATLAS 3.0 — moteur autonome de simulation
 
-Portefeuille initial : **100 € fictifs**. Aucun compte de trading, aucune clé de courtier, aucune route d'exécution financière. Les seules requêtes à Kraken sont publiques (catalogue, tickers, bougies). Ne pas connecter à un compte réel.
+Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé de courtier, aucun ordre réel. Les requêtes à Kraken sont publiques (catalogue, cours, bougies).
 
-## Démarrer sans installation de dépendances
+## Nouveautés 3.0
 
-Installe Python 3.12 (ou plus récent ; sur Windows, si le fuseau Europe/Paris est introuvable, installe `python -m pip install tzdata`), décompresse le ZIP, ouvre un terminal dans le dossier `Atlas-2.0`.
+- **Marchés en dollars** : cryptos, or (PAXG, XAUT) et devises face au dollar (euro, livre, dollar australien). Les actions n'y sont pas.
+- **6 positions** en même temps, 60 % investi au maximum, donc 10 % maximum par position (20 % avant).
+- **Actualités** (Al Jazeera, NPR, Réserve fédérale, BCE, Cointelegraph, Decrypt), relues toutes les 10 minutes et notées par mots-clés, sans service d'IA. Elles réduisent une mise ou bloquent un achat ; elles n'en déclenchent jamais et n'augmentent jamais le risque. Après 6 h sans aucun flux, elles sont ignorées et l'interface le dit. Les seuils sont des hypothèses, non validées sur l'historique.
+- **Notifications** : achat, vente avec résultat, bilan à 20 h (Paris), tension extrême, verrou de perte, moteur bloqué, retour après une panne.
+- **Statistiques**, comparaison avec un achat unique de Bitcoin au départ, explication de chaque trade en une phrase, favoris, liste noire, blocage des memecoins.
+- **Page de connexion** à la place de la fenêtre du navigateur : seul `ATLAS_PASSWORD` sert, `ATLAS_USER` n'est plus utilisé. Changer le mot de passe déconnecte tous les appareils.
+- La base s'appelle `atlas-usd.sqlite`. L'ancienne base en euros `atlas.sqlite` reste à côté, intacte.
+
+## Notifications sur iPhone et iPad
+
+1. Ouvrir l'adresse dans Safari, puis Partager > Sur l'écran d'accueil (supprimer l'ancien raccourci avant).
+2. Ouvrir Atlas **depuis l'icône**, entrer le mot de passe, puis toucher « Activer ».
+
+## Être prévenu si le serveur est totalement éteint
+
+Un serveur éteint ne peut pas envoyer de notification. `.github/workflows/veille.yml` interroge donc `/health` toutes les heures et GitHub envoie un e-mail en cas d'échec. À activer une fois : Settings > Secrets and variables > Actions > New repository secret, nom `ATLAS_URL`, valeur l'adresse Railway. GitHub peut suspendre cette veille après 60 jours sans activité sur le dépôt.
+
+## Railway
+
+Variables : `ATLAS_PASSWORD` (12 caractères minimum), `PORT=8080`, `RAILWAY_RUN_UID=0`. Volume monté sur `/data`.
+
+## Installation
+
+Python 3.12 ou plus récent, puis `pip install -r requirements.txt`.
 
 ### Démonstration isolée (sans Internet)
 
@@ -12,7 +35,7 @@ Installe Python 3.12 (ou plus récent ; sur Windows, si le fuseau Europe/Paris e
 python server.py --demo
 ```
 
-Ouvre http://127.0.0.1:8080. Les actifs DEMO-* et leurs cours sont synthétiques. Le portefeuille de démonstration est enregistré dans `data/demo.sqlite`. Les simulations peuvent ne prendre aucune position, ce qui est un comportement attendu quand les validations échouent.
+Ouvre http://127.0.0.1:8080. Les actifs DEMO-* et leurs cours sont synthétiques. Le portefeuille de démonstration est enregistré dans `data/demo-usd.sqlite`. Les simulations peuvent ne prendre aucune position, ce qui est un comportement attendu quand les validations échouent.
 
 ### Cours publics Kraken / opérations fictives uniquement
 
@@ -20,7 +43,7 @@ Ouvre http://127.0.0.1:8080. Les actifs DEMO-* et leurs cours sont synthétiques
 python server.py
 ```
 
-Ouvre la même URL. Aucun identifiant Kraken n'est requis. Base différente : `data/atlas.sqlite`. La base de données commence à 100 € et se conserve entre les redémarrages. Le processus démarre le scan automatiquement à la première installation. Il mémorise son état (pause, arrêt, verrou) et ne redémarre jamais de nouvelles entrées contre cet état.
+Ouvre la même URL. Aucun identifiant Kraken n'est requis. Base différente : `data/atlas-usd.sqlite`. La base de données commence à 1 000 $ et se conserve entre les redémarrages. Le processus démarre le scan automatiquement à la première installation. Il mémorise son état (pause, arrêt, verrou) et ne redémarre jamais de nouvelles entrées contre cet état.
 
 **La fermeture de Safari n'arrête pas ce moteur**. La fermeture du terminal, l'arrêt de l'ordinateur ou la perte de connexion, eux, l'interrompent. Pour fonctionner jour et nuit, il faut héberger le processus Python sur un serveur permanent.
 
@@ -29,10 +52,10 @@ Ouvre la même URL. Aucun identifiant Kraken n'est requis. Base différente : `d
 Cette version est livrée sous forme de code à déployer, **pas déjà hébergée**. GitHub Pages ne peut exécuter ce processus. L'interface est servie par le moteur pour que les commandes et données restent sur le même domaine et ne soient pas exposées à tous.
 
 Sur un serveur Linux avec Docker et Docker Compose :
-1. Transférer le dossier Atlas-2.0 vers le serveur. Conserver une seule instance du moteur par base.
+1. Transférer le dossier du projet vers le serveur. Conserver une seule instance du moteur par base.
 2. Copier `.env.example` en `.env` et définir un mot de passe unique d'au moins 12 caractères. Ne pas publier `.env`.
 3. Lancer `docker compose up -d --build` puis vérifier `docker compose logs -f atlas`.
-4. Le service écoute uniquement sur 127.0.0.1:8080 du VPS (port non ouvert au public). Installer un reverse proxy HTTPS (certificat valide) pointant vers cette adresse. Le proxy doit transmettre le Host d'origine. **Ne pas publier le serveur HTTP en clair** ; Basic Auth exige HTTPS. Restreindre le pare-feu, garder le volume persistant, limiter l'accès au propriétaire.
+4. Le service écoute uniquement sur 127.0.0.1:8080 du VPS (port non ouvert au public). Installer un reverse proxy HTTPS (certificat valide) pointant vers cette adresse. Le proxy doit transmettre le Host d'origine. **Ne pas publier le serveur HTTP en clair** ; la connexion exige HTTPS. Restreindre le pare-feu, garder le volume persistant, limiter l'accès au propriétaire.
 5. Ouvrir le domaine HTTPS configuré depuis Safari. Les commandes de pause et d'arrêt restent possibles. Le redémarrage du conteneur reprend la base persistante et l'état précédent.
 
 Pas de VPS, de domaine ou de service payant provisionné par ce ZIP. Un coût d'hébergement et éventuellement des licences de données futures sont à prévoir. Pas de garantie de disponibilité ; sauvegardes régulières et surveillance des pannes restent nécessaires.
@@ -40,16 +63,16 @@ Pas de VPS, de domaine ou de service payant provisionné par ce ZIP. Un coût d'
 ## Fonctionnalités
 
 - Accueil : valorisation, cash, frais, résultat réalisé, historique de valorisation, positions ouvertes, état réel du moteur et ancienneté des cotations.
-- Marchés : découverte dynamique des paires spot cotées en EUR du catalogue public Kraken, hors devises/stablecoins connus. Nombre disponible dépend du fournisseur. Recherche, tri, pagination, sélection par actif. Les analyses tournent progressivement ; 1 couple actif/intervalle par cycle d’analyse cible de 2,5 secondes (ralenti par les limites et erreurs de flux), avec priorité alternée aux actifs liquides et aux positions. Les cotations et protections tournent séparément toutes les 30 secondes environ. Le catalogue est plus large que le nombre d'actifs déjà analysés. Les paires sans données complètes OU incompatibles avec 100 € sont ignorées.
+- Marchés : découverte dynamique des paires spot cotées en USD du catalogue public Kraken, hors stablecoins connus. Nombre disponible dépend du fournisseur. Recherche, tri, pagination, sélection par actif. Les analyses tournent progressivement ; 1 couple actif/intervalle par cycle d’analyse cible de 2,5 secondes (ralenti par les limites et erreurs de flux), avec priorité alternée aux actifs liquides et aux positions. Les cotations et protections tournent séparément toutes les 30 secondes environ. Le catalogue est plus large que le nombre d'actifs déjà analysés. Les paires sans données complètes OU incompatibles avec la taille des positions sont ignorées.
 - Graphiques : chandeliers 5 min, 15 min, 1 h, 30 à 720 bougies selon disponibilité, zoom/pincement, navigation dans le passé, agrandissement ; supports/résistances et niveaux de position. Horodatage Paris.
 - Intelligence : indicateurs techniques, trois stratégies (tendance, cassure, retour à la moyenne), MACD, bandes de Bollinger, tendance linéaire et détection expérimentale de structure, apprentissage supervisé (régression logistique). Entraînement par actif/intervalle sur les 70 % initiaux ; labels futurs nets hypothétiques, exclusion des labels traversant la coupure. Validation sur les 30 % suivants avec opérations proxy espacées, minimum d'observations et critères de résultat. Réentraînement lors des scans ; garde supplémentaire suspendant une stratégie après au moins huit clôtures fictives récentes et un bilan cumulé négatif. L'apprentissage n'est pas un grand modèle de langage et n'a ni conscience ni expertise garantie. Le score produit n'est pas une probabilité validée de gain.
-- Gestion du risque : entrée seulement avec signal et validation, spreads vérifiés, taille cible limitée par une estimation de perte (0,5 % du portefeuille) et une limite de position (20 %), exposition agrégée cible 60 %, quatre positions maximum, sans levier ; stop loss, objectif, stop suiveur, durée maximale, verrou global de baisse 10 % ou 3 % sur la journée Paris. La pause bloque les entrées mais garde les protections ; l'arrêt liquide aux prochains cours disponibles. Ni stops ni seuils ne garantissent un prix de sortie ni une perte maximale. Les prix sont observés par interrogation périodique et incluent un glissement hypothétique. Frais hypothétiques 0,40 % par côté, glissement 0,05 % par côté. Le spread réel observé est utilisé sur le ticker, le test historique emploie une approximation. Les ordres minimaux de quantité et de montant sont vérifiés.
+- Gestion du risque : entrée seulement avec signal et validation, spreads vérifiés, taille cible limitée par une estimation de perte (0,5 % du portefeuille) et une limite de position (10 %), exposition agrégée cible 60 %, six positions maximum, sans levier ; stop loss, objectif, stop suiveur, durée maximale, verrou global de baisse 10 % ou 3 % sur la journée Paris. La pause bloque les entrées mais garde les protections ; l'arrêt liquide aux prochains cours disponibles. Ni stops ni seuils ne garantissent un prix de sortie ni une perte maximale. Les prix sont observés par interrogation périodique et incluent un glissement hypothétique. Frais hypothétiques 0,40 % par côté, glissement 0,05 % par côté. Le spread réel observé est utilisé sur le ticker, le test historique emploie une approximation. Les ordres minimaux de quantité et de montant sont vérifiés.
 - Historique : opérations paginées, filtrage, montant, frais, gains et pertes nets ; graphique et données archivés au moment de l'entrée, stratégie et score de validation, stop et objectif, bilan de sortie. Les données observées restent en SQLite. Pas de rattrapage artificiel des exécutions durant les interruptions.
 - Recherche CSV : fichier au format `timestamp,open,high,low,close,volume` (timestamp Unix secondes, bougies chronologiques et régulières) sur 5/15/60 min, max 10 000 bougies. Cette analyse est indépendante des positions ; elle permet d'étudier actions, devises, matières premières, ETF, indices et autres actifs sur des données fournies. Les périodes fermées et les trous doivent être traités par le fournisseur avant import ; aucune bougie inventée. Il est recommandé de disposer de séries couvrant plusieurs régimes de marché.
 
 ## Limites importantes
 
-Le moteur part d'une nouvelle base 2.0 ; il ne récupère pas l'historique local 1.9. Pour l'instant seuls les actifs crypto spot EUR disposant d'un flux `AssetPairs/Ticker/OHLC` sont automatiquement suivis. Forex/actions/indices/ETF/matières premières en direct, analyse fondamentale, annonces macro et sentiment/actualités ne sont **pas connectés** : nécessitent des fournisseurs, droits de données, sessions et devises corrects. Aucun grand modèle de langage n'est intégré. La validation utilise un proxy à horizon fixe et non un backtest complet du système de stops ; le nombre de bougies est limité par la source. Il faut une évaluation indépendante de long terme et des tests de pannes supplémentaires avant toute utilisation autre que la simulation. Les règles et seuils sont des hypothèses de développement, pas des recommandations financières.
+Le moteur part d'une nouvelle base 3.0 ; il ne reprend pas l'historique des versions précédentes. Pour l'instant seuls les actifs spot USD (crypto, or, trois devises) disposant d'un flux `AssetPairs/Ticker/OHLC` sont automatiquement suivis. Actions/indices/ETF en direct et analyse fondamentale ne sont **pas connectés** : nécessitent des fournisseurs, droits de données, sessions et devises corrects. Aucun grand modèle de langage n'est intégré. La validation utilise un proxy à horizon fixe et non un backtest complet du système de stops ; le nombre de bougies est limité par la source. Il faut une évaluation indépendante de long terme et des tests de pannes supplémentaires avant toute utilisation autre que la simulation. Les règles et seuils sont des hypothèses de développement, pas des recommandations financières.
 
 La base reste en simulation même en mode Kraken. Les pertes fictives sont possibles, et une simulation positive ne prouve pas une rentabilité future. La boucle ne négocie pas si les signaux ne répondent pas aux conditions ; la démo ne force aucune opération.
 
@@ -60,6 +83,7 @@ Un verrou de risque ne peut pas être contourné depuis l'interface : analyser l
 ```bash
 python tests/test_engine.py
 python tests/test_http.py
+python tests/test_v3.py
 ```
 
 Test d'interface facultatif : installer Playwright et Chromium puis `python tests/test_ui.py`. Le test lance un serveur de démonstration local, vérifie les tailles d'écran et confirme la poursuite du scan après fermeture du navigateur. Les cotations directes Kraken ne sont pas garanties dans une plateforme bloquant les appels Internet.

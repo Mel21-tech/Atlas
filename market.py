@@ -1,6 +1,13 @@
 """Public market feeds. No authenticated endpoints, no trading credentials."""
 import urllib.request, urllib.parse, json, time, math, random, threading
 from engine import FRAMES
+STABLE={"USD","USDT","USDC","DAI","EURT","EURC","EURQ","EURR","PYUSD","USDG","RLUSD","USDS","USDE","USDQ","USDR","USDD","USD1","TUSD","FDUSD","GUSD","USDP","UST","AUSD","USDUC","TGBP","EUROP"}
+FOREX={"EUR":"Euro","GBP":"Livre sterling","AUD":"Dollar australien","CHF":"Franc suisse","CAD":"Dollar canadien","JPY":"Yen"}
+GOLD={"PAXG":"Or (PAX Gold)","XAUT":"Or (Tether Gold)"}
+RENAME={"XBT":"BTC","XDG":"DOGE"}
+MEMES={"DOGE","SHIB","PEPE","WIF","BONK","FLOKI","TRUMP","MELANIA","FARTCOIN","PENGU","MOG","POPCAT","BRETT","TURBO","MEW","SPX","PNUT","GOAT","MOODENG","GIGA","BABYDOGE","NEIRO","DOGS","BOME","TOSHI","PONKE","MEME","CHILLGUY","USELESS","PUMP","ACT","FWOG","SLERF","MYRO","SAMO","WEN","TITCOIN","TREMP","BODEN","DOG","ANIMECOIN","CAT","HIPPO","SUNDOG"}
+NAMES={"BTC":"Bitcoin","ETH":"Ethereum","SOL":"Solana","XRP":"XRP","ADA":"Cardano","DOGE":"Dogecoin","DOT":"Polkadot","LINK":"Chainlink","LTC":"Litecoin","AVAX":"Avalanche","BCH":"Bitcoin Cash","TRX":"Tron","XLM":"Stellar","XMR":"Monero","ATOM":"Cosmos","UNI":"Uniswap","AAVE":"Aave","NEAR":"Near","SUI":"Sui","TON":"Toncoin","HBAR":"Hedera","ALGO":"Algorand","FIL":"Filecoin","ARB":"Arbitrum","OP":"Optimism","SHIB":"Shiba Inu","PEPE":"Pepe","ZEC":"Zcash","ETC":"Ethereum Classic","INJ":"Injective","TAO":"Bittensor","RENDER":"Render","HYPE":"Hyperliquid","ENA":"Ethena","ONDO":"Ondo","APT":"Aptos","BNB":"BNB","KAS":"Kaspa","ICP":"Internet Computer",**FOREX,**GOLD}
+def label(base): return NAMES.get(base,base)
 class Kraken:
     def __init__(self):self.request_lock=threading.Lock();self.last_request=0.0
     def get(self,endpoint,**p):
@@ -9,7 +16,7 @@ class Kraken:
         with self.request_lock:
             time.sleep(max(0,1.15-(time.monotonic()-self.last_request)))
             self.last_request=time.monotonic()
-            with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"ATLAS-paper/2.0"}),timeout=12) as res:
+            with urllib.request.urlopen(urllib.request.Request(url,headers={"User-Agent":"ATLAS-paper/3.0"}),timeout=12) as res:
                 obj=json.load(res)
         if obj.get("error"): raise RuntimeError("Kraken : "+str(obj["error"])[:160])
         return obj["result"]
@@ -19,10 +26,11 @@ class Kraken:
             name=r.get("wsname","")
             if "/" not in name or r.get("status","online")!="online": continue
             base,quote=name.split("/",1)
-            if quote!="EUR" or base in ("EUR","USD","USDT","USDC","DAI","EURT","EURC","GBP","CAD","AUD","CHF","JPY","PYUSD","USDG","RLUSD"): continue
+            base=RENAME.get(base,base)
+            if quote!="USD" or base in STABLE: continue
             if r.get("aclass_base","currency")!="currency": continue
             if r.get("aclass_quote","currency")!="currency": continue
-            all_pairs[k]=dict(symbol=k,name=name,base=base,quote=quote,category="Crypto",minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
+            all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
         return all_pairs
     def quotes(self,cat):
         data=self.get("Ticker"); out={}
@@ -54,7 +62,7 @@ def validate(rows,frame):
 class Demo:
     """Synthetic feed, never mixed with market data or real prices."""
     def catalog(self):
-        return {k:dict(symbol=k,name=k+"/EUR",base=k,quote="EUR",category="Démo",minimum=0,decimals=8,costmin=0) for k in ("DEMO-A","DEMO-B","DEMO-C","DEMO-D","DEMO-E","DEMO-F")}
+        return {k:dict(symbol=k,name=k+"/USD",label=k,base=k,quote="USD",category="Démo",meme=k=="DEMO-F",minimum=0,decimals=8,costmin=0) for k in ("DEMO-A","DEMO-B","DEMO-C","DEMO-D","DEMO-E","DEMO-F")}
     def series(self,symbol,frame):
         now=int(time.time()//(frame*60))*(frame*60); start=now-720*frame*60
         seed=sum(ord(c) for c in symbol)
