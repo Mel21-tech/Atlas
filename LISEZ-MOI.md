@@ -8,6 +8,7 @@ Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé
 - **6 positions** en même temps, 60 % investi au maximum, donc 10 % maximum par position (20 % avant).
 - **Actualités** (Al Jazeera, NPR, Réserve fédérale, BCE, Cointelegraph, Decrypt), relues toutes les 10 minutes et notées par mots-clés, sans service d'IA. Elles réduisent une mise ou bloquent un achat ; elles n'en déclenchent jamais et n'augmentent jamais le risque. Après 6 h sans aucun flux, elles sont ignorées et l'interface le dit. Les seuils sont des hypothèses, non validées sur l'historique.
 - **Notifications** : achat, vente avec résultat, bilan à 20 h (Paris), tension extrême, verrou de perte, moteur bloqué, retour après une panne.
+- **Mode test** (activé par défaut, réglable) : la validation exige un gain après 1,1 % de coûts sur un historique court, donc elle passe très rarement. Ce mode achète sur simple signal, en 1 h, sur les 40 marchés les plus échangés hors devises, à demi-mise (50 $ environ), 5 tests au maximum. Il sert à récolter des résultats et peut perdre à cause des frais. Ces trades sont comptés à part.
 - **Statistiques**, comparaison avec un achat unique de Bitcoin au départ, explication de chaque trade en une phrase, favoris, liste noire, blocage des memecoins.
 - **Page de connexion** à la place de la fenêtre du navigateur : seul `ATLAS_PASSWORD` sert, `ATLAS_USER` n'est plus utilisé. Changer le mot de passe déconnecte tous les appareils.
 - La base s'appelle `atlas-usd.sqlite`. L'ancienne base en euros `atlas.sqlite` reste à côté, intacte.

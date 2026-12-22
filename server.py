@@ -90,10 +90,10 @@ class Store:
     def closed(self):
         with self.lock:
             rows=self.db.execute("""SELECT id,json_extract(data,'$.symbol'),json_extract(data,'$.name'),json_extract(data,'$.time'),json_extract(data,'$.net'),
-                json_extract(data,'$.budget'),json_extract(data,'$.fee'),json_extract(data,'$.opened'),json_extract(data,'$.reason'),json_extract(data,'$.analysis.choice')
+                json_extract(data,'$.budget'),json_extract(data,'$.fee'),json_extract(data,'$.opened'),json_extract(data,'$.reason'),json_extract(data,'$.analysis.choice'),json_extract(data,'$.test')
                 FROM events WHERE json_extract(data,'$.type')='VENTE' ORDER BY id""").fetchall()
-            keys=("id","symbol","name","time","net","budget","fee","opened","reason","strategy")
-            return [dict(zip(keys,r)) for r in rows]
+            keys=("id","symbol","name","time","net","budget","fee","opened","reason","strategy","test")
+            return [dict(zip(keys,r),mode="Trades test" if r[-1] else "Trades validés") for r in rows]
     def equity_range(self):
         with self.lock: return [r[0] for r in self.db.execute("SELECT value FROM equity ORDER BY t")]
 
@@ -126,7 +126,7 @@ def summarize(closed,values,start):
         average_win=sum(wins)/len(wins) if wins else None,average_loss=sum(losses)/len(losses) if losses else None,
         profit_factor=sum(wins)/-sum(losses) if losses and sum(losses)<0 else None,duration=sum(c["time"]-c["opened"] for c in closed)/n if n else None,
         best=pick(max(closed,key=lambda c:c["net"])) if n else None,worst=pick(min(closed,key=lambda c:c["net"])) if n else None,
-        drawdown=draw,markets=group("name"),strategies=group("strategy"),reasons=group("reason"))
+        drawdown=draw,markets=group("name"),strategies=group("strategy"),reasons=group("reason"),modes=group("mode"))
 
 NEWS_EVERY=600
 DOWN_AFTER=600
@@ -137,7 +137,7 @@ class Service:
         self.lock=threading.RLock();self.started=time.time()
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
-        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False),**store.get("prefs",{}))
+        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,trial=True),**store.get("prefs",{}))
         self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
         if not self.vapid: self.vapid=P.new_key();store.put("vapid",self.vapid)
@@ -171,8 +171,8 @@ class Service:
         with self.lock:self.store.put("subs",[x for x in self.store.get("subs",[]) if x["endpoint"]!=endpoint])
     def finish(self,e):
         """Complete an event with a readable name and sentence, then notify."""
-        base=self.cat.get(e["symbol"],{}).get("base",e["symbol"]);e["name"]=label(base);e["plain"]=plain(e,e["name"])
-        if e["type"]=="ACHAT":self.notify("Atlas a pris position sur "+e["name"],e["plain"],e["trade_id"]+"-in")
+        base=self.cat.get(e["symbol"],{}).get("base",e["symbol"]);e["name"]=label(base);e["test"]=bool((e.get("analysis") or {}).get("test"));e["plain"]=("Trade test. " if e["test"] else "")+plain(e,e["name"])
+        if e["type"]=="ACHAT":self.notify(("Test : Atlas" if e["test"] else "Atlas")+" a pris position sur "+e["name"],e["plain"],e["trade_id"]+"-in")
         elif e["type"]=="VENTE":self.notify(("Gain " if e["net"]>=0 else "Perte ")+signed(e["net"])+" sur "+e["name"],e["plain"],e["trade_id"]+"-out")
         return e
     def daily(self,s,now):
@@ -222,7 +222,8 @@ class Service:
     def set_pref(self,body):
         with self.lock:
             p=json.loads(json.dumps(self.prefs))
-            if "memes" in body:p["memes"]=body["memes"] is True
+            for k in ("memes","trial"):
+                if k in body:p[k]=body[k] is True
             if "symbol" in body:
                 sym=body["symbol"];lst=body.get("list")
                 if sym not in self.cat or lst not in ("favorites","blacklist","none"):raise ValueError("Préférence invalide")
@@ -254,6 +255,10 @@ class Service:
             if stuck and not self.scan_alerted:self.notify("Atlas n'analyse plus","Aucune analyse depuis 30 min. Regarde les logs sur Railway.","analyse")
             self.scan_alerted=bool(stuck)
             self.daily(s,now)
+    def trial_markets(self):
+        """Most traded markets, currencies excluded: they move too little to pay the fees."""
+        ok=[k for k,m in self.cat.items() if m["category"]!="Devise" and k in self.quotes and not self.banned(k)]
+        return sorted(ok,key=lambda k:self.quotes[k]["volume"],reverse=True)[:E.TRIAL_MARKETS]
     def pick(self):
         # Priority lane: liquid pairs and open positions, plus a bounded
         # chart request lane. Remaining slots rotate the entire quoted universe.
@@ -264,6 +269,7 @@ class Service:
             open_symbols=list(self.store.state()["positions"])
             priority=list(dict.fromkeys(open_symbols+[x for x in self.prefs["favorites"] if x in self.cat]+symbols[:16]))
             jobs=[(sym,f) for sym in priority if sym in self.quotes for f in (15,5,60)]
+            if self.prefs["trial"]:jobs+=[(sym,E.TRIAL_FRAME) for sym in self.trial_markets() if sym not in priority]
             if jobs:
                 job=jobs[self.priority_index%len(jobs)];self.priority_index+=1;self.scan_index+=1;return job
         if not self.queue:
@@ -286,6 +292,10 @@ class Service:
             # Reuse only fresh, complete quotes and refuse if any open position is unpriced.
             events=[]; q=self.quotes.get(sym)
             # Guard based on actual paper outcomes. This veto does not alter historical scores.
+            testing=sum(bool(p["analysis"].get("test")) for p in s["positions"].values())
+            if self.prefs["trial"] and not a["choice"] and a.get("trial") and frame==E.TRIAL_FRAME and testing<E.TRIAL_SLOTS and sym in self.trial_markets():
+                a["choice"]=a["trial"];a["test"]=True
+                a["explanation"]="Mode test : signal "+a["trial"]+" présent, mais stratégie non validée sur l'historique. Mise réduite de moitié."
             if a["choice"]:
                 outcomes=self.store.recent_outcomes(sym,frame,a["choice"])
                 a["paper_feedback"]={"count":len(outcomes),"net":sum(outcomes)}
@@ -300,7 +310,7 @@ class Service:
             if self.banned(sym):a["decision"]="REFUS · marché sur ta liste noire"
             elif a["choice"] and n["block"]:a["decision"]="REFUS · "+n["text"]
             elif fresh:
-                e,why=E.enter(s,sym,q,a,now,self.cat[sym]["minimum"],self.cat[sym]["decimals"],self.cat[sym]["costmin"],n["factor"])
+                e,why=E.enter(s,sym,q,a,now,self.cat[sym]["minimum"],self.cat[sym]["decimals"],self.cat[sym]["costmin"],n["factor"]*(E.TRIAL_FACTOR if a.get("test") else 1))
                 if e: a["decision"]="ACHAT";events.append(self.finish(e))
                 else:a["decision"]="REFUS · "+str(why)
             else:a["decision"]="REFUS · flux incomplet ou périmé"
@@ -343,7 +353,7 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=p["qty"]*E.fee_price(s["marks"].get(k,p["entry"]),"sell")*(1-E.FEE)-p["budget"]))
-            return dict(version="3.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],
+            return dict(version="3.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],trial=self.prefs["trial"],
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])

@@ -87,6 +87,26 @@ class Flow(Base):
         s=self.store.state();s["positions"]["DEMO-B"]["take"]=.01;self.store.save(s,[]);self.svc.quote_cycle()
         n=self.sent();self.assertEqual(len(n),1);self.assertIn("objectif",n[0]["body"])
         d=self.svc.statistics();self.assertEqual(d["count"],1);self.assertEqual(d["markets"][0]["name"],"DEMO-B");self.assertAlmostEqual(d["net"],d["total"]-1000,places=6)
+    def scan_trial(self,sym,frame=60):
+        def fake(*a):
+            x=self.signal(sym);x.update(choice=None,trial="Cassure",frame=frame,bar=int(time.time()//(frame*60))*frame*60-frame*60);return x
+        old=E.analyze;E.analyze=fake;self.svc.pick=lambda:(sym,frame)
+        try:self.svc.scan()
+        finally:E.analyze=old
+        return self.store.latest(sym,frame)
+    def test_trial_mode(self):
+        self.svc.set_pref(dict(trial=False));self.assertIn("Pas de signal",self.scan_trial("DEMO-A")["decision"])
+        self.svc.set_pref(dict(trial=True));self.assertIn("Pas de signal",self.scan_trial("DEMO-A",15)["decision"])
+        self.sent()
+        for i,x in enumerate("ABCDEF"):self.assertEqual(self.scan_trial("DEMO-"+x)["decision"]=="ACHAT",i<5,x)
+        s=self.store.state();self.assertTrue(all(p["budget"]<=50.01 for p in s["positions"].values()))
+        self.assertTrue(self.sent()[0]["title"].startswith("Test"))
+        self.assertEqual(self.trade("DEMO-F")["decision"],"ACHAT")
+        for p in s["positions"].values():p["stop"]=1e9
+        now=self.store.state();now["positions"].update(s["positions"]);self.store.save(now,[]);self.svc.quote_cycle()
+        self.assertEqual({m["name"]:m["count"] for m in self.svc.statistics()["modes"]},{"Trades test":5})
+        self.svc.items=items(WAR,"monde");self.svc.news_at=time.time();self.svc.world=N.climate(self.svc.items,[],NOW)
+        s=self.store.state();s["last_signal"]={};self.store.save(s,[]);self.assertIn("extrême",self.scan_trial("DEMO-A")["decision"])
     def test_blacklist_memes_and_news(self):
         self.svc.set_pref(dict(symbol="DEMO-B",list="blacklist"));self.assertIn("liste noire",self.trade()["decision"])
         self.svc.set_pref(dict(symbol="DEMO-B",list="favorites"));self.assertEqual(self.svc.prefs["blacklist"],[])

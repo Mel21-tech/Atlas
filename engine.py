@@ -10,6 +10,11 @@ MAX_POS=6
 MAX_EXPOSURE=.60  # share of the portfolio invested at the same time
 POS_CAP=MAX_EXPOSURE/MAX_POS  # leaves room for all six positions
 MIN_TRADE=5.0
+# Test mode: fictional trades on a bare signal, to collect real results.
+TRIAL_FRAME=60
+TRIAL_FACTOR=.5
+TRIAL_MARKETS=40   # most traded markets only
+TRIAL_SLOTS=5      # one of the six places stays free for a validated signal
 FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12)}
 KINDS=("Tendance","Cassure","Retour à la moyenne")
 def mean(v): return statistics.fmean(v)
@@ -101,6 +106,8 @@ def analyze(b,frame,now):
     candidates.sort(key=lambda m:(m["net"],m["prob"]),reverse=True)
     choice=candidates[0] if candidates else None
     evidence=[]; cautions=[]
+    trials=[m for m in models if signal(m["kind"],f)]
+    trial=max(trials,key=lambda m:m["prob"] if m["prob"] is not None else .5)["kind"] if trials else None
     if choice:
         kind=choice["kind"]
         evidence=[f"Régime {f['regime']} ; SMA 10 {f['sma10']:.6g}, SMA 30 {f['sma30']:.6g}.",
@@ -113,7 +120,7 @@ def analyze(b,frame,now):
     if f["regime"]=="Baissier":cautions.append("Contexte baissier.")
     cautions.append("Historique court et frais hypothétiques ; données fondamentales non disponibles.")
     return dict(frame=frame,style=FRAMES[frame][0],bar=int(b[-1][0]),at=now,features=f,models=models,
-        evidence=evidence,cautions=cautions,choice=choice["kind"] if choice else None,prob=choice["prob"] if choice else None,
+        evidence=evidence,cautions=cautions,choice=choice["kind"] if choice else None,prob=choice["prob"] if choice else None,trial=trial,
         explanation=("Signal "+choice["kind"]+" et validation chronologique positive (proxy après coûts).") if choice else
         "Aucune stratégie ne réunit signal, score et validation suffisante. Abstention.",
         chart=b[-120:])
