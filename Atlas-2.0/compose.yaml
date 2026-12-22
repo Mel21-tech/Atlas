@@ -1,0 +1,14 @@
+services:
+  atlas:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ATLAS_HOST: 0.0.0.0
+      ATLAS_DATA: /data
+    volumes:
+      - atlas-data:/data
+    ports:
+      - "127.0.0.1:8080:8080"
+volumes:
+  atlas-data:
