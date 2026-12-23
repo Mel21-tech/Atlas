@@ -114,6 +114,16 @@ class Flow(Base):
         self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
         s=self.store.state();s["last_signal"]={};self.store.save(s,[])
         self.assertIn("pause de 5 jours",self.trade()["decision"]);self.assertEqual(self.trade("DEMO-C")["decision"],"ACHAT")
+    def test_market_guard(self):
+        self.svc.demo=False;day=int(time.time()//86400)*86400;self.svc.regime={day:False};self.svc.regime_at=time.time()
+        self.assertIn("marché global en baisse",self.trade()["decision"])
+        self.svc.regime={};self.assertIn("pas encore connu",self.trade()["decision"])
+        self.svc.set_pref(dict(guard=False));self.assertEqual(self.trade()["decision"],"ACHAT")
+        days=[[i*86400,0,0,0,100+i if i<150 else 50,0] for i in range(160)];r=E.regime(days)
+        self.assertTrue(r[120*86400]);self.assertFalse(r[155*86400]);self.assertTrue(r[150*86400]);self.assertNotIn(50*86400,r)
+    def test_pegged_token_keeps_quotes_but_is_never_bought(self):
+        self.trade();self.svc.cat["DEMO-B"]["pegged"]=True;self.svc.quote_cycle();self.assertIn("DEMO-B",self.svc.quotes)
+        self.assertNotIn("DEMO-B",self.svc.trend_markets());self.assertEqual(self.trade("DEMO-C")["decision"],"ACHAT")
     def test_calm_market_is_refused(self):
         rows=[[i*14400,1+i*1e-6,1+i*1e-6+1e-6,1+i*1e-6-1e-6,1+i*1e-6+5e-7,100.] for i in range(260)];rows[-1][2:6]=[1.001,1.0002,1.001,900.]
         a=E.analyze(rows,240,rows[-1][0]+14400);self.assertIsNone(a["choice"]);self.assertIn("trop peu",a["explanation"])

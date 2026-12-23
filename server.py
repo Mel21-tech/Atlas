@@ -162,8 +162,8 @@ class Service:
         self.lock=threading.RLock();self.started=time.time()
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
-        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False),**store.get("prefs",{}))
-        self.seen={};self.replays=store.get("replays",{});self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
+        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True),**store.get("prefs",{}))
+        self.seen={};self.replays=store.get("replays41",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
         if not self.vapid: self.vapid=P.new_key();store.put("vapid",self.vapid)
     # --- notifications -------------------------------------------------
@@ -246,11 +246,11 @@ class Service:
         return N.assess(self.items,self.world,m["base"],m["category"],now)
     # --- preferences ----------------------------------------------------
     def banned(self,sym):
-        return sym in self.prefs["blacklist"] or (self.prefs["memes"] and self.cat.get(sym,{}).get("meme",False))
+        return sym in self.prefs["blacklist"] or self.cat.get(sym,{}).get("pegged",False) or (self.prefs["memes"] and self.cat.get(sym,{}).get("meme",False))
     def set_pref(self,body):
         with self.lock:
             p=json.loads(json.dumps(self.prefs))
-            for k in ("memes",):
+            for k in ("memes","guard"):
                 if k in body:p[k]=body[k] is True
             if "symbol" in body:
                 sym=body["symbol"];lst=body.get("list")
@@ -283,6 +283,15 @@ class Service:
             if stuck and not self.scan_alerted:self.notify("Atlas n'analyse plus","Aucune analyse depuis 30 min. Regarde les logs sur Railway.","analyse")
             self.scan_alerted=bool(stuck)
             self.daily(s,now)
+    def market_up(self,t):
+        """Is Bitcoin above its 100-day average? None when unknown."""
+        return True if self.demo else self.regime.get(int(t//86400)*86400)
+    def refresh_regime(self):
+        now=time.time()
+        if self.demo or now-self.regime_at<(6*3600 if self.market_up(now) is not None else 300):return
+        self.regime_at=now
+        sym=next((k for k,m in self.cat.items() if m["base"]=="BTC"),None)
+        if sym:self.regime=E.regime(self.feed.bars(sym,1440))
     def trend_markets(self):
         """Markets that may be bought: the most traded ones."""
         ok=[k for k in self.cat if k in self.quotes and not self.banned(k)]
@@ -306,6 +315,8 @@ class Service:
             self.queue=[(x,60) for x in symbols[:E.TREND_MARKETS]]+[(x,E.TREND_FRAME) for x in symbols if self.seen.get(x,(0,0))[0]<slot]
         return self.queue.pop(0) if self.queue else None
     def scan(self):
+        try:self.refresh_regime()
+        except Exception as e:print("Marché global : "+str(e)[:160],flush=True)
         with self.lock: job=self.pick()
         if not job:return
         sym,frame=job
@@ -316,8 +327,8 @@ class Service:
         # Save any fully closed market chart; calculate model independently.
         a=E.analyze(rows,frame,now)
         if a is None:return
-        if frame==E.TREND_FRAME and len(rows)>=300 and now-self.replays.get(sym,{}).get("at",0)>20*3600 and sym in self.trend_markets():
-            r=E.replay(rows);self.replays[sym]=dict(r,at=now,days=(len(rows)-200)/6);self.store.put("replays",self.replays)
+        if frame==E.TREND_FRAME and len(rows)>=300 and now-self.replays.get(sym,{}).get("at",0)>20*3600 and sym in self.trend_markets() and self.market_up(now) is not None:
+            r=E.replay(rows,self.market_up);r["all"]=E.replay(rows)["trades"];self.replays[sym]=dict(r,at=now,days=(len(rows)-200)/6);self.store.put("replays41",self.replays)
         with self.lock:
             s=self.store.state();s["scan_at"]=now;s["scanned"]+=1;s["scan_error"]=""
             # Reuse only fresh, complete quotes and refuse if any open position is unpriced.
@@ -327,6 +338,7 @@ class Service:
             if frame==E.TREND_FRAME:
                 self.seen[sym]=(a["bar"],now)
                 if a["choice"] and sym not in self.trend_markets():veto="marché trop peu échangé"
+                elif a["choice"] and self.prefs["guard"] and not self.market_up(now):veto="marché global en baisse, Bitcoin sous sa moyenne de 100 jours" if self.market_up(now) is False else "marché global pas encore connu"
                 elif a["choice"]:
                     lost=max((c["time"] for c in self.store.closed() if c["symbol"]==sym and c["net"]<0),default=0)
                     if now-lost<E.COOLDOWN:veto="perte récente sur ce marché, pause de 5 jours"
@@ -389,7 +401,7 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=p["qty"]*E.fee_price(s["marks"].get(k,p["entry"]),"sell")*(1-E.FEE)-p["budget"]))
-            return dict(version="4.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],
+            return dict(version="4.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],guard=self.prefs["guard"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])
@@ -405,7 +417,8 @@ class Service:
         with self.lock:
             s=self.store.state();out=summarize(self.store.closed(),self.store.equity_range(),E.START)
             r=[x for k,x in self.replays.items() if k in self.cat];tr=[v for x in r for v in x["trades"]]
-            out["replay"]=dict(markets=len(r),count=len(tr),average=sum(tr)/len(tr) if tr else None,win_rate=sum(v>0 for v in tr)/len(tr) if tr else None,
+            al=[v for x in r for v in x["all"]]
+            out["replay"]=dict(all_count=len(al),all_average=sum(al)/len(al) if al else None,markets=len(r),count=len(tr),average=sum(tr)/len(tr) if tr else None,win_rate=sum(v>0 for v in tr)/len(tr) if tr else None,
                 hold=sum(x["hold"] for x in r)/len(r) if r else None,days=sum(x["days"] for x in r)/len(r) if r else None)
             return dict(out,total=E.equity(s),start=E.START,bench=s.get("bench"),fees=s["fees"],open=len(s["positions"]))
     def headlines(self):

@@ -115,13 +115,18 @@ def trend_missing(b,i,f):
     if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
     if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
     return out
-def replay(b):
+def regime(days):
+    """Bitcoin daily closes -> {day start: was it above its 100-day average the day before}."""
+    out={}
+    for i in range(99,len(days)): out[int(days[i][0])+86400]=days[i][4]>mean([r[4] for r in days[i-99:i+1]])
+    return out
+def replay(b,allowed=lambda t:True):
     """Run the trend rules over past candles, costs included. A trade still open
     at the end is valued at the last close."""
     trades=[];i=199;n=len(b)
     while i<n-1:
         f=features(b,i)
-        if trend_missing(b,i,f): i+=1;continue
+        if trend_missing(b,i,f) or not allowed(b[i][0]+TREND_FRAME*60): i+=1;continue
         entry=fee_price(b[i+1][1],"buy");stop=entry-TREND_STOP*f["atr"];high=entry;out=None;j=i+1
         while j<n:
             if b[j][3]<=stop: out=min(stop,b[j][1]);break

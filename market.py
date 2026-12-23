@@ -1,7 +1,9 @@
 """Public market feeds. No authenticated endpoints, no trading credentials."""
 import urllib.request, urllib.parse, json, time, math, random, threading
 from engine import FRAMES
-STABLE={"USD","USDT","USDC","DAI","EURT","EURC","EURQ","EURR","PYUSD","USDG","RLUSD","USDS","USDE","USDQ","USDR","USDD","USD1","TUSD","FDUSD","GUSD","USDP","UST","AUSD","USDUC","TGBP","EUROP","SOFID","USDF","USDH","USDM","USAT","MUSD","CUSD","FRAX","LUSD"}
+STABLE={"USD","USDT","USDC","DAI","EURT","EURC","EURQ","EURR","PYUSD","USDG","RLUSD","USDS","USDE","USDQ","USDR","USDD","USD1","TUSD","FDUSD","GUSD","USDP","UST","AUSD","USDUC","TGBP","EUROP"}
+# Kept in the catalogue so an open position still gets prices, but never bought.
+PEGGED={"SOFID","USDF","USDH","USDM","USAT","MUSD","CUSD","FRAX","LUSD"}
 FOREX={"EUR":"Euro","GBP":"Livre sterling","AUD":"Dollar australien","CHF":"Franc suisse","CAD":"Dollar canadien","JPY":"Yen"}
 GOLD={"PAXG":"Or (PAX Gold)","XAUT":"Or (Tether Gold)"}
 RENAME={"XBT":"BTC","XDG":"DOGE"}
@@ -30,7 +32,7 @@ class Kraken:
             if quote!="USD" or base in STABLE: continue
             if r.get("aclass_base","currency")!="currency": continue
             if r.get("aclass_quote","currency")!="currency": continue
-            all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
+            all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,pegged=base in PEGGED,minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
         return all_pairs
     def quotes(self,cat):
         data=self.get("Ticker"); out={}
