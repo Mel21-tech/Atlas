@@ -275,10 +275,10 @@ function renderPast(d){
  const p=d.past;set('pastWhen',p?'Fait le '+stamp(p.at).slice(0,5):d.past_step?'En cours':'En attente');$('pastChart').hidden=!p;
  if(!p){set('pastText',d.past_step?'Atlas télécharge deux ans de prix et rejoue tous ses trades : '+d.past_step+'.':'Le test démarre tout seul après la mise en route.');return}
  const v=p.variants,m=v[0],n=v=>v===null?'—':signed(v);
- set('pastText','Atlas rejoué sur '+Math.round(p.days/365)+' ans et '+p.markets+' marchés, avec ses vrais ordres, ses stops, ses 6 positions au maximum et ses frais : '+n(m.net)+' pour 1 000 $ au départ, '+m.count+' trades, '+(m.win===null?'—':pct(m.win))+' de gagnants, plus forte baisse '+pct(m.drawdown)+'.');
+ set('pastText','Atlas rejoué sur '+Math.round(p.days/365)+' ans et '+p.markets+' marchés, avec ses vrais ordres, ses stops, ses 6 positions au maximum et ses frais : '+n(m.net)+' pour 1 000 $ au départ, '+m.count+' trades, '+(m.win===null?'—':pct(m.win))+' de gagnants, plus forte baisse '+pct(m.drawdown)+'.'+(m.lock_at?' Son verrou des 10 % l’aurait arrêté le '+new Date(m.lock_at*1000).toLocaleDateString('fr-FR')+'. Le test continue quand même, pour mesurer toute la période.':''));
  const all=new Map(p.curve.map(c=>[c[0],[c[0],c[1],NaN]]));p.bench.forEach(c=>{const o=all.get(c[0]);o?o[2]=c[1]:all.set(c[0],[c[0],NaN,c[1]])});drawCurve($('pastChart'),[...all.values()].sort((a,b)=>a[0]-b[0]));
  const max=Math.max(...v.map(r=>Math.abs(r.net)),.01);
- put($('pastVariants'),v.map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.count+' trades · '+n(r.average)+' par trade</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+' w'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'"><i></i></div></div>').join(''));
+ put($('pastVariants'),v.map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.count+' trades · 1re année '+n(r.halves[0])+' · 2e '+n(r.halves[1])+'</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+' w'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'"><i></i></div></div>').join(''));
  set('pastNote','En vert Atlas, en bleu le Bitcoin gardé sans rien faire. Prix : Coinbase, par heure. L’actualité, les fiches et les carnets d’ordres du passé ne sont pas rejoués, et les marchés sont ceux d’aujourd’hui, ce qui embellit un peu le résultat.');
 }
 async function loadNews(){
