@@ -81,16 +81,17 @@ def walk(row,p,o):
     if p: down=not E.is_short(p)
     else: down=o["short"]==(o["kind"]!="limit")
     return [op,lo,hi,cl] if down else [op,hi,lo,cl]
-def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,**const):
+def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,full=True,top=None,**const):
     """markets: {symbol: dict(bars, signals, spread, shortable, volume)}. up(t): Bitcoin above its 100-day mean?"""
+    if top: markets={k:markets[k] for k in sorted(markets,key=lambda k:-markets[k]["volume"])[:top]}
     old={k:getattr(E,k) for k in const}
     for k,v in const.items(): setattr(E,k,v)
-    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset)
+    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset,full)
     finally:
         for k,v in old.items(): setattr(E,k,v)
-def _run(markets,up,start,fee_share,sides,kinds,daily_reset):
+def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
     s=E.fresh();s["orders"]={};index={k:{int(r[0]):i for i,r in enumerate(m["bars"])} for k,m in markets.items()}
-    times=sorted({t for k in index for t in index[k] if t>=start});sold=[];lost={};shock=set();curve=[];locks=0
+    times=sorted({t for k in index for t in index[k] if t>=start});sold=[];lost={};shock=set();curve=[];locks=0;top=E.START;lock_at=None
     spec=lambda k:(0,8,0)
     def side_count(short): return sum(E.is_short(p)==short for p in s["positions"].values())
     def check(sym,o):
@@ -122,6 +123,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset):
                         d=1 if target>=prev else -1;mids=[x*(1+d*1e-9) for x in mids];mids=[x for x in mids if d*(x-prev)>0 and d*(target-x)>0]
                         nxt=min(mids,key=lambda x:abs(x-prev)) if mids else target
                     q={sym:quote(nxt,sp)};now+=30
+                    if full: s["peak"]=0.0  # measure the whole period; the 10 % lock is only dated
                     note(E.manage(s,q,now,s["day"] or day));E.work_orders(s,q,now,spec,check);prev=nxt
                     if nxt==target: break
                 prev=target
@@ -132,6 +134,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset):
             row=markets[sym]["bars"][i];q[sym]=quote(row[4],markets[sym]["spread"]);u=up(close)
             if u is not None and u==E.is_short(p): alerts[sym]="marché global"
             elif t>=p["opened"]-STEP and E.shock(row,p["analysis"]["features"]["atr"],E.is_short(p)) and close>p["opened"]: alerts[sym]="grosse bougie"
+        if full: s["peak"]=0.0
         note(E.manage(s,q,close,day,alerts))
         if s["status"]=="locked" and was!="locked": locks+=1
         E.work_orders(s,{},close,spec,check)
@@ -147,12 +150,15 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset):
                 e,_=E.enter(s,sym,qt,a,close+MINUTE)
                 if e: s["orders"].pop(sym,None)
             else: E.place(s,sym,a,plan,1.0,close+MINUTE)
-        curve.append((close,E.equity(s)))
-    return dict(sold=sold,curve=curve,locks=locks,status=s["status"],fees=s["fees"],open=len(s["positions"]))
+        v=E.equity(s);top=max(top,v)
+        if lock_at is None and v<=top*.9: lock_at=close
+        curve.append((close,v))
+    return dict(sold=sold,curve=curve,locks=locks,status=s["status"],fees=s["fees"],lock_at=lock_at,open=len(s["positions"]))
 def report(r):
     n=[e["net"] for e in r["sold"]];w=[x for x in n if x>0];l=[x for x in n if x<=0];peak=E.START;draw=0.0
     for _,v in r["curve"]: peak=max(peak,v);draw=max(draw,1-v/peak)
-    return dict(count=len(n),net=r["curve"][-1][1]-E.START if r["curve"] else 0.0,average=sum(n)/len(n) if n else None,win=len(w)/len(n) if n else None,factor=sum(w)/-sum(l) if l and sum(l)<0 else None,
+    mid=(r["curve"][0][0]+r["curve"][-1][0])/2 if r["curve"] else 0;halves=[sum(e["net"] for e in r["sold"] if (e["time"]>=mid)==k) for k in (False,True)]
+    return dict(lock_at=r["lock_at"],halves=halves,count=len(n),net=r["curve"][-1][1]-E.START if r["curve"] else 0.0,average=sum(n)/len(n) if n else None,win=len(w)/len(n) if n else None,factor=sum(w)/-sum(l) if l and sum(l)<0 else None,
         worst=min(n,default=None),drawdown=draw,fees=r["fees"],locks=r["locks"],status=r["status"],
         long=[sum(not e["side"]=="short" for e in r["sold"]),sum(e["net"] for e in r["sold"] if e["side"]!="short")],short=[sum(e["side"]=="short" for e in r["sold"]),sum(e["net"] for e in r["sold"] if e["side"]=="short")])
 def split(r,key):
@@ -162,8 +168,9 @@ def split(r,key):
 def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
-VARIANTS=[("Réglages actuels",{}),("Sans les paris à la baisse",dict(sides=("long",))),("Sans le tri des frais",dict(fee_share=1)),("Tri des frais plus sévère",dict(fee_share=.2)),
-    ("Gain visé 15 $",dict(GAIN_USD=15.0)),("Gain visé 30 $",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 30 $",dict(sides=("long",),GAIN_USD=30.0))]
+VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),("Sans le tri des frais",dict(fee_share=1)),("Tri des frais plus sévère",dict(fee_share=.2)),
+    ("Gain visé 30 $",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 30 $",dict(sides=("long",),GAIN_USD=30.0)),
+    ("Ordres Stop seuls",dict(kinds=("stop","stoplimit"))),("Ordres Market et Limit seuls",dict(kinds=("market","limit"))),("Les 15 plus gros marchés",dict(top=15)),("Les 15 plus gros, gain visé 30 $",dict(top=15,GAIN_USD=30.0))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
