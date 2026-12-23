@@ -20,6 +20,23 @@ TREND_STOP=3.0       # first stop, in ATR
 TREND_TRAIL=5.0      # then the stop follows the highest price, in ATR
 TREND_VOLUME=1.15
 TREND_MIN_ATR=.006   # a calmer market cannot pay the fees
+# Short side (simulated margin, no leverage). On long history it lost about 0.7 % per
+# trade: rebounds are violent, hence a tighter stop, and half size.
+SHORT="Pari à la baisse"
+SHORT_STOP=2.0
+SHORT_TRAIL=3.0
+SHORT_FACTOR=.5
+TREND_TAKE=15.0      # distant target, in ATR
+SHORT_TAKE=6.0
+# Orders. On history, waiting at the broken level beat buying at once (see LISEZ-MOI.md).
+NEAR=.15             # ATR from the level: close enough for a market order
+LIMIT_BARS=12        # a limit order waits 48 h
+STOP_BUFFER=.05      # ATR beyond the level for stop orders
+STOP_ROOM=.25        # ATR allowed between trigger and execution for stop-limit orders
+WILD=.02             # from this ATR/price, a stop order becomes a stop-limit order
+MAX_ORDERS=8
+BORROW=.0002         # borrowing cost at opening, then every 4 h
+MARGIN_CALL=1.8      # forced buy-back when the price reaches 1.8 x the entry
 MAX_DELAY=45*60      # seconds after the candle closed
 MAX_DRIFT=.5         # ATR above the signal price
 COOLDOWN=5*24*3600   # no new entry on a market after a loss
@@ -120,26 +137,59 @@ def regime(days):
     out={}
     for i in range(99,len(days)): out[int(days[i][0])+86400]=days[i][4]>mean([r[4] for r in days[i-99:i+1]])
     return out
-def replay(b,allowed=lambda t:True):
-    """Run the trend rules over past candles, costs included. A trade still open
-    at the end is valued at the last close."""
-    trades=[];i=199;n=len(b)
+def short_missing(b,i,f):
+    """Mirror of trend_missing for a bet on a falling price."""
+    if i<199: return ["il faut au moins 200 bougies d'historique"]
+    out=[]
+    if f["price"]>=mean([r[4] for r in b[i-199:i+1]]): out.append("la tendance de fond n'est pas baissière")
+    if f["price"]>=f["support"]: out.append("le prix n'a pas cassé son plancher récent")
+    if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
+    if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
+    return out
+def replay(b,side="long",allowed=lambda t:True):
+    """Run the live rules over past candles, costs included: 50-day trend, order at the
+    broken level (market when the price is already there), stop, trailing stop, target.
+    A trade still open at the end is valued at the last close."""
+    short=side=="short";d=-1 if short else 1;trades=[];i=299;n=len(b)
+    stop_n,trail_n,take_n=(SHORT_STOP,SHORT_TRAIL,SHORT_TAKE) if short else (TREND_STOP,TREND_TRAIL,TREND_TAKE)
     while i<n-1:
-        f=features(b,i)
-        if trend_missing(b,i,f) or not allowed(b[i][0]+TREND_FRAME*60): i+=1;continue
-        entry=fee_price(b[i+1][1],"buy");stop=entry-TREND_STOP*f["atr"];high=entry;out=None;j=i+1
+        f=features(b,i);ma=mean([r[4] for r in b[i-299:i+1]])
+        if (short_missing if short else trend_missing)(b,i,f) or d*(f["price"]-ma)<=0 or not allowed(b[i][0]+TREND_FRAME*60): i+=1;continue
+        level=f["support"] if short else f["resistance"];atr=f["atr"];entry=None
+        if d*(f["price"]-level)<=NEAR*atr: entry=fee_price(b[i+1][1],"sell" if short else "buy");k=i+1
+        else:
+            for k in range(i+1,min(n,i+1+LIMIT_BARS)):
+                if d*(level-(b[k][2] if short else b[k][3]))>=0: entry=max(level,b[k][1]) if short else min(level,b[k][1]);break
+        if entry is None: i+=1;continue
+        stop=entry-d*stop_n*atr;take=entry+d*take_n*atr;best=entry;out=None;j=k
         while j<n:
-            if b[j][3]<=stop: out=min(stop,b[j][1]);break
-            high=max(high,b[j][2]);stop=max(stop,high-TREND_TRAIL*f["atr"]);j+=1
+            bad,good=(b[j][2],b[j][3]) if short else (b[j][3],b[j][2])
+            if d*(bad-stop)<=0: out=stop if j==k else max(stop,b[j][1]) if short else min(stop,b[j][1]);break
+            if d*(good-take)>=0: out=take;break
+            best=min(best,good) if short else max(best,good);stop=min(stop,best+trail_n*atr) if short else max(stop,best-trail_n*atr);j+=1
         if out is None: j=n-1;out=b[j][4]
-        trades.append(fee_price(out,"sell")*(1-FEE)/(entry*(1+FEE))-1);i=j+1
-    return dict(trades=trades,hold=b[-1][4]/b[199][4]-1 if n>200 else 0.0)
+        out=fee_price(out,"buy" if short else "sell")
+        trades.append(d*(out/entry-1)-FEE*(1+out/entry)-(BORROW*(1+j-k) if short else 0));i=max(j,i)+1
+    return trades
 def analyze_trend(b,f,frame,now):
     missing=trend_missing(b,len(b)-1,f);ok=not missing
-    return dict(frame=frame,style=FRAMES[frame][0],bar=int(b[-1][0]),at=now,features=f,models=[],choice=TREND if ok else None,prob=None,
+    down=len(b)>=200 and f["price"]<mean([r[4] for r in b[-200:]])
+    if len(b)>=300: f["sma50d"]=mean([r[4] for r in b[-300:]])
+    # Everything is there except the break itself: a stop order can wait for it.
+    room=(f["price"]-min(f["support"],b[-1][3])) if down else (max(f["resistance"],b[-1][2])-f["price"])
+    setup=len(b)>=300 and f["atr"]/f["price"]>=TREND_MIN_ATR and 0<=room<=f["atr"] and (f["price"]>=f["support"] if down else f["price"]<=f["resistance"])
+    setup=(SHORT if down else TREND) if setup else None
+    level=min(f["support"],b[-1][3]) if down else max(f["resistance"],b[-1][2])
+    if down:
+        lack=short_missing(b,len(b)-1,f)
+        return dict(frame=frame,style="Tendance baissière",setup=setup,level=level,bar=int(b[-1][0]),at=now,features=f,models=[],choice=None if lack else SHORT,prob=None,
+            evidence=[] if lack else ["Prix sous sa moyenne sur 200 bougies : tendance de fond baissière.","Plancher des 20 dernières bougies cassé.",f"Volume {f['volume_ratio']:.2f} fois la moyenne."],
+            cautions=["Un pari à la baisse perd vite si le prix rebondit."],
+            explanation="Pas de pari à la baisse : "+", ".join(lack)+"." if lack else "Tendance de fond baissière et plancher cassé avec du volume.",chart=b[-120:])
+    return dict(frame=frame,style=FRAMES[frame][0],setup=setup,level=level,bar=int(b[-1][0]),at=now,features=f,models=[],choice=TREND if ok else None,prob=None,
         evidence=["Prix au-dessus de sa moyenne sur 200 bougies : tendance de fond haussière.","Plafond des 20 dernières bougies dépassé.",
             f"Volume {f['volume_ratio']:.2f} fois la moyenne."] if ok else [],
-        cautions=["Un gain passé ne garantit rien ; données fondamentales non disponibles."],
+        cautions=["Un gain passé ne garantit rien."],
         explanation="Tendance de fond haussière et plafond dépassé avec du volume." if ok else "Pas d'achat : "+", ".join(missing)+".",chart=b[-120:])
 
 def analyze(b,frame,now):
@@ -169,16 +219,26 @@ def analyze(b,frame,now):
         chart=b[-120:])
 
 def fresh():
-    return dict(cash=START,fees=0.,peak=START,status="run",positions={},marks={},last_signal={},day="",day_start=START,heartbeat=0,cycle=0,last_error="",catalog=0,scanned=0,scan_at=0)
+    return dict(cash=START,fees=0.,peak=START,status="run",positions={},orders={},marks={},last_signal={},day="",day_start=START,heartbeat=0,cycle=0,last_error="",catalog=0,scanned=0,scan_at=0)
 
-def equity(s): return s["cash"]+sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
+def is_short(p): return p.get("side")=="short"
+def value(p,mark):
+    """Worth of a position. A short is its collateral plus or minus the price move, less borrowing."""
+    return p["qty"]*(2*p["entry"]-mark)-p.get("owed",0) if is_short(p) else p["qty"]*mark
+def settle(p,price):
+    """Close at this market price: (execution price, closing fee, cash returned)."""
+    px=fee_price(price,"buy" if is_short(p) else "sell");fee=p["qty"]*px*FEE
+    return px,fee,value(p,px)-fee
+def equity(s): return s["cash"]+sum(value(p,s["marks"].get(k,p["entry"])) for k,p in s["positions"].items())
 def event(kind,sym,now,reason,**kw):
     return dict(type=kind,symbol=sym,time=now,reason=reason,**kw)
 
 def manage(s,quotes,now,day):
     events=[]
     for k,q in quotes.items():
-        if q["bid"]>0: s["marks"][k]=q["bid"]
+        p=s["positions"].get(k);short=p and is_short(p)
+        if short: p["owed"]=p["qty"]*p["entry"]*BORROW*(1+int((now-p["opened"])//14400))
+        if q["bid"]>0: s["marks"][k]=q["ask"] if short else q["bid"]
     value=equity(s)
     if s["day"]!=day: s["day"]=day; s["day_start"]=value
     # Interruption preserves paper positions; no invented execution for missing quotes.
@@ -189,20 +249,27 @@ def manage(s,quotes,now,day):
     for k,p in list(s["positions"].items()):
         q=quotes.get(k)
         if not q: continue
-        bid=q["bid"]; p["high"]=max(p["high"],bid)
-        if not p.get("trail") and p["high"]>=p["entry"]+p["risk"]:
+        reason=None;short=is_short(p)
+        if short:
+            bid=q["ask"];p["low"]=min(p["low"],bid);p["high"]=2*p["entry"]-p["low"]  # best move, seen as a rise
+            p["stop"]=min(p["stop"],p["low"]+p["trail"])
+            if bid>=p["entry"]*MARGIN_CALL: reason="Appel de marge"
+            elif p["take"] and bid<=p["take"]: reason="Take profit"
+            elif bid>=p["stop"]: reason="Stop suiveur" if p["stop"]<p["initial_stop"] else "Stop loss"
+        else: bid=q["bid"]; p["high"]=max(p["high"],bid)
+        if not short and not p.get("trail") and p["high"]>=p["entry"]+p["risk"]:
             p["stop"]=max(p["stop"],p["high"]-p["risk"]*1.2)
-        if p.get("trail"): p["stop"]=max(p["stop"],p["high"]-p["trail"])
-        reason=None
+        if not short and p.get("trail"): p["stop"]=max(p["stop"],p["high"]-p["trail"])
         if s["status"] in ("locked","closing"): reason="Limite globale / arrêt manuel"
+        elif short: pass
         elif bid<=p["stop"]: reason="Stop suiveur" if p["stop"]>p["initial_stop"] else "Stop loss"
         elif p["take"] and bid>=p["take"]: reason="Take profit"
         elif p["expires"] and now>=p["expires"]: reason="Durée maximale"
         if reason:
-            px=fee_price(bid,"sell"); gross=p["qty"]*px; fee=gross*FEE; net=gross-fee
+            px,fee,net=settle(p,bid); fee+=p.get("owed",0)
             s["cash"]+=net; s["fees"]+=fee; pnl=net-p["budget"]
             events.append(event("VENTE",k,now,reason,price=px,quantity=p["qty"],fee=fee,net=pnl,
-                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],high=p["high"],risk=p["risk"],
+                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),order=p.get("order"),high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
             del s["positions"][k]
@@ -219,25 +286,79 @@ def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0,factor=1.0):
     if s["last_signal"].get(key,0)>=a["bar"]: return None,"Bougie déjà traitée"
     bid,ask=q["bid"],q["ask"]
     if not 0<bid<=ask or (ask-bid)/bid>.005: return None,"Spread trop large"
-    px=fee_price(ask,"buy"); f=a["features"]
-    trend=a["choice"]==TREND
+    short=a["choice"]==SHORT;px=fee_price(bid,"sell") if short else fee_price(ask,"buy"); f=a["features"]
+    trend=short or a["choice"]==TREND
     if trend and now-a["bar"]-a["frame"]*60>MAX_DELAY: return None,"Trop tard : la bougie est close depuis plus de 45 min"
-    if trend and ask>f["price"]+MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop monté depuis le signal"
-    if trend and bid<=f["resistance"]: return None,"Trop tôt : le prix est repassé sous son plafond"
+    if short and bid<f["price"]-MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop baissé depuis le signal"
+    if short and ask>=f["support"]: return None,"Trop tôt : le prix est repassé au-dessus de son plancher"
+    if trend and not short and ask>f["price"]+MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop monté depuis le signal"
+    if trend and not short and bid<=f["resistance"]: return None,"Trop tôt : le prix est repassé sous son plafond"
     if abs(px-f["price"])/f["price"]>.025: return None,"Cours trop éloigné du signal"
-    risk=TREND_STOP*f["atr"] if trend else max(1.6*f["atr"],px*.008)
+    return open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,factor)
+
+def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,factor,order="market"):
+    bid,ask=q["bid"],q["ask"];f=a["features"];key=sym+":"+str(a["frame"])
+    risk=(SHORT_STOP if short else TREND_STOP)*f["atr"] if trend else max(1.6*f["atr"],px*.008)
     if risk>=px*(.25 if trend else .09): return None,"Volatilité excessive"
     val=equity(s); exposure=sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
     # Risk includes friction; no leverage, POS_CAP per position, MAX_EXPOSURE aggregate.
-    budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)
+    budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)*(SHORT_FACTOR if short else 1)
     qty=math.floor(budget/(px*(1+FEE))*10**qty_decimals)/10**qty_decimals
     gross=qty*px; fee=gross*FEE; budget=gross+fee
     if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec le portefeuille"
-    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":None if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
+    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":(SHORT_TAKE if short else TREND_TAKE)*f["atr"] if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
-    stop=px-risk; take=None if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
+    stop=px+risk if short else px-risk; take=(max(px-SHORT_TAKE*f["atr"],px*.05) if short else px+TREND_TAKE*f["atr"]) if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
     p=dict(id=trade_id,qty=qty,entry=px,budget=budget,stop=stop,initial_stop=stop,take=take,risk=risk,high=bid,
-           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=TREND_TRAIL*f["atr"] if trend else None,analysis=a)
-    s["positions"][sym]=p; s["marks"][sym]=bid
+           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW if short else 0,order=order_name(order,short),analysis=a)
+    s["positions"][sym]=p; s["marks"][sym]=ask if short else bid
     return event("ACHAT",sym,now,a["explanation"],price=px,quantity=qty,fee=fee,budget=budget,
-        stop=stop,take=take,trade_id=trade_id,analysis=a),None
+        stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],analysis=a),None
+
+def order_name(kind,short): return ("Sell" if short else "Buy")+{"market":" by Market","limit":" Limit","stop":" Stop","stoplimit":" Stop Limit"}[kind]
+def choose_order(a,q):
+    """Pick one of the order types from what the chart shows."""
+    f=a["features"];atr=f["atr"];side=a["choice"] or a.get("setup");short=side==SHORT;d=-1 if short else 1
+    if a["choice"]:
+        level=f["support"] if short else f["resistance"];now_px=q["bid"] if short else q["ask"]
+        if abs(now_px-level)<=NEAR*atr and d*(now_px-level)>0: return dict(kind="market",short=short,level=now_px,why="le prix est déjà au bon endroit")
+        return dict(kind="limit",short=short,level=level,until=a["bar"]+(1+LIMIT_BARS)*TREND_FRAME*60,why="le prix a déjà bougé, j'attends qu'il revienne au niveau cassé")
+    level=a["level"]+d*STOP_BUFFER*atr;wild=atr/f["price"]>=WILD
+    return dict(kind="stoplimit" if wild else "stop",short=short,level=level,limit=level+d*STOP_ROOM*atr if wild else None,until=a["bar"]+2*TREND_FRAME*60+600,
+        why="j'attends que le niveau casse"+(", sans accepter un prix trop éloigné car ce marché bouge beaucoup" if wild else ""))
+def place(s,sym,a,plan,factor,now):
+    orders=s.setdefault("orders",{});old=orders.get(sym)
+    if s["status"]!="run" or sym in s["positions"]: return None,"Portefeuille / état"
+    if old and old["kind"]=="limit": return None,"Ordre déjà en attente"
+    if not old and len(orders)>=MAX_ORDERS: return None,"Trop d'ordres en attente"
+    f=a["features"];d=-1 if plan["short"] else 1;stop_n,take_n=(SHORT_STOP,SHORT_TAKE) if plan["short"] else (TREND_STOP,TREND_TAKE);e=plan.get("limit") or plan["level"]
+    o=dict(plan,name=order_name(plan["kind"],plan["short"]),created=now,factor=factor,triggered=False,stop=e-d*stop_n*f["atr"],take=max(e+d*take_n*f["atr"],e*.05),analysis=a)
+    orders[sym]=o
+    return event("ORDRE",sym,now,o["why"],order=o["name"],level=o["level"],limit=o.get("limit"),stop=o["stop"],take=o["take"],until=o["until"],side="short" if o["short"] else "long",replaced=bool(old),analysis=a),None
+def drop(s,sym,why,now):
+    o=s.get("orders",{}).pop(sym,None)
+    return event("ANNULÉ",sym,now,why,order=o["name"],level=o["level"],side="short" if o["short"] else "long") if o else None
+def work_orders(s,quotes,now,spec,check):
+    """Execute, keep or cancel waiting orders. check(sym, order) returns a reason to cancel."""
+    events=[]
+    for sym,o in list(s.setdefault("orders",{}).items()):
+        why="l'arrêt a été demandé ou une limite de perte est atteinte" if s["status"] in ("locked","closing","stop") else "le délai est passé" if now>=o["until"] else None
+        if why: events.append(drop(s,sym,why,now));continue
+        q=quotes.get(sym)
+        if not q or s["status"]!="run": continue
+        short=o["short"];d=-1 if short else 1;px=q["bid"] if short else q["ask"];go=False
+        if o["kind"]=="limit": go=d*(o["level"]-px)>=0
+        else:
+            if d*(px-o["level"])>=0: o["triggered"]=True
+            go=o["triggered"] and (o["kind"]=="stop" or d*(o["limit"]-px)>=0)
+        if not go: continue
+        if (q["ask"]-q["bid"])/q["bid"]>.005: continue  # wait for a normal spread
+        why=check(sym,o)
+        if why: events.append(drop(s,sym,why,now));continue
+        if len(s["positions"])>=MAX_POS or sym in s["positions"]: continue
+        price=fee_price(px,"sell" if short else "buy") if o["kind"]=="stop" else px
+        a=o["analysis"];a["choice"]=a["choice"] or a["setup"]
+        e,why=open_position(s,sym,q,a,now,price,short,True,*spec(sym),o["factor"],o["kind"])
+        if e: del s["orders"][sym];events.append(e)
+        else: events.append(drop(s,sym,why,now))
+    return events

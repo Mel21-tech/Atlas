@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
                 assert page.locator("#brain").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),width
                 page.locator('nav [data-nav=settings]').click();assert page.locator("#csvFile").is_visible()
-                page.locator('nav [data-nav=history]').click();assert page.locator("#journal").is_visible()
+                page.locator('nav [data-nav=history]').click();page.wait_for_selector("#journal *")
                 page.locator('nav [data-nav=home]').click()
                 assert not errors,errors
                 if width==390: page.screenshot(path="/tmp/atlas20-mobile.png",full_page=True)

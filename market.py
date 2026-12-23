@@ -13,7 +13,7 @@ def label(base): return NAMES.get(base,base)
 class Kraken:
     def __init__(self):self.request_lock=threading.Lock();self.last_request=0.0
     def get(self,endpoint,**p):
-        assert endpoint in ("AssetPairs","Ticker","OHLC")
+        assert endpoint in ("AssetPairs","Ticker","OHLC","Depth")
         url="https://api.kraken.com/0/public/"+endpoint+"?"+urllib.parse.urlencode(p)
         with self.request_lock:
             time.sleep(max(0,1.15-(time.monotonic()-self.last_request)))
@@ -32,7 +32,7 @@ class Kraken:
             if quote!="USD" or base in STABLE: continue
             if r.get("aclass_base","currency")!="currency": continue
             if r.get("aclass_quote","currency")!="currency": continue
-            all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,pegged=base in PEGGED,minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
+            all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,pegged=base in PEGGED,shortable=bool(r.get("leverage_sell")),minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
         return all_pairs
     def quotes(self,cat):
         data=self.get("Ticker"); out={}
@@ -45,6 +45,10 @@ class Kraken:
                     out[k]=dict(bid=bid,ask=ask,last=last,volume=volume,at=time.time())
             except (KeyError,ValueError,TypeError,IndexError): continue
         return out
+    def depth(self,symbol):
+        """Dollars offered within 1 % of the price: (buyers, sellers)."""
+        r=next(iter(self.get("Depth",pair=symbol,count=500).values()));mid=(float(r["bids"][0][0])+float(r["asks"][0][0]))/2
+        return [sum(float(x[0])*float(x[1]) for x in r[k] if abs(float(x[0])/mid-1)<=.01) for k in ("bids","asks")]
     def bars(self,symbol,frame):
         result=self.get("OHLC",pair=symbol,interval=frame)
         raw=next(v for k,v in result.items() if k!="last")
@@ -64,7 +68,7 @@ def validate(rows,frame):
 class Demo:
     """Synthetic feed, never mixed with market data or real prices."""
     def catalog(self):
-        return {k:dict(symbol=k,name=k+"/USD",label=k,base=k,quote="USD",category="Démo",meme=k=="DEMO-F",minimum=0,decimals=8,costmin=0) for k in ("DEMO-A","DEMO-B","DEMO-C","DEMO-D","DEMO-E","DEMO-F")}
+        return {k:dict(symbol=k,name=k+"/USD",label=k,base=k,quote="USD",category="Démo",meme=k=="DEMO-F",shortable=True,minimum=0,decimals=8,costmin=0) for k in ("DEMO-A","DEMO-B","DEMO-C","DEMO-D","DEMO-E","DEMO-F")}
     def series(self,symbol,frame):
         now=int(time.time()//(frame*60))*(frame*60); start=now-720*frame*60
         seed=sum(ord(c) for c in symbol)
@@ -82,3 +86,4 @@ class Demo:
             out[k]=dict(bid=p*.9997,ask=p*1.0003,last=p,volume=500000,at=time.time())
         return out
     def bars(self,symbol,frame): return self.series(symbol,frame)
+    def depth(self,symbol): return [50000.,50000.]

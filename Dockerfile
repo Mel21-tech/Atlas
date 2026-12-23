@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -r
 WORKDIR /app
 COPY requirements.txt /app/
 RUN pip install --no-cache-dir -r requirements.txt
-COPY engine.py market.py news.py push.py server.py /app/
+COPY engine.py market.py news.py push.py dossier.py server.py /app/
 COPY static /app/static
 RUN useradd --system --uid 10001 --create-home atlas && mkdir -p /data && chown -R atlas:atlas /data /app
 USER atlas

@@ -124,10 +124,11 @@ def assess(items,world,base,category,now):
     if base in THIRD_PARTY: mine=[i for i in mine if not CRITICAL_RX.search(i["title"])]
     score=sum(i["mood"]*.5**((now-i["t"])/(8*3600)) for i in mine)
     critical=[i for i in mine if CRITICAL_RX.search(i["title"])] if category!="Devise" else []
-    factor,block,reasons=1.0,False,[]
+    factor,block,reasons,own=1.0,False,[],False
     if critical: block=True;reasons.append("alerte grave sur cet actif")
     elif score<=-2.5 and len(mine)>=2: block=True;reasons.append("actualité très négative sur cet actif")
     elif score<=-1: factor*=.5;reasons.append("actualité plutôt négative sur cet actif")
+    own=block
     if category=="Devise":
         zones=[c for c in world["countries"] if c["name"] in ZONES.get(base,()) and c["count"]>=3 and c["tension"]>=.5]
         if zones: factor*=.5;reasons.append("tensions en "+zones[0]["name"])
@@ -139,5 +140,5 @@ def assess(items,world,base,category,now):
     tone="négative" if block or score<=-1 else "positive" if score>=1 else "neutre"
     known=world["count"]>0
     text=("Actualité "+tone+(" : "+", ".join(reasons) if reasons else "")+".") if known else "Actualités indisponibles : non prises en compte."
-    return dict(known=known,block=block and known,factor=factor if known else 1.0,score=round(score,2),tone=tone if known else "inconnue",level=world["level"],text=text,
+    return dict(own_block=own and known,hot=[c["name"] for c in world["countries"][:3]],known=known,block=block and known,factor=factor if known else 1.0,score=round(score,2),tone=tone if known else "inconnue",level=world["level"],text=text,
         titles=[dict(title=i["title"],source=i["source"],t=i["t"],link=i["link"]) for i in (critical+[m for m in mine if m not in critical])[:3]])
