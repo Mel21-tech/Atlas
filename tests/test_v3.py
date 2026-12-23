@@ -105,7 +105,7 @@ class Flow(Base):
     def test_stop_follows_and_cooldown(self):
         self.sent();self.trade();s=self.store.state();p=s["positions"]["DEMO-B"]
         self.assertGreater(p["take"],p["entry"]);self.assertIsNone(p["expires"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
-        q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.12,ask=p["entry"]*1.12)
+        q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.07,ask=p["entry"]*1.07)
         E.manage(s,{"DEMO-B":up},time.time(),"x");self.assertGreater(s["positions"]["DEMO-B"]["stop"],p["entry"])
         s=self.store.state();s["positions"]["DEMO-B"]["stop"]=1e9;self.store.save(s,[]);self.svc.quote_cycle()
         self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
@@ -166,9 +166,9 @@ class Shorts(Base):
         s=self.store.state();p=dict(s["positions"]["DEMO-B"]);x=p["entry"]*mult;ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x,last=x,at=time.time())},time.time(),s["day"]);return p,s,ev
     def test_gains_when_price_falls_and_books_balance(self):
         self.sent();self.assertEqual(self.short()["decision"][:13],"ORDRE EXÉCUTÉ");m=self.sent()[0];self.assertIn("parie à la baisse",m["title"]);self.assertIn("Sell by Market",m["body"])
-        s=self.store.state();p=s["positions"]["DEMO-B"];self.assertGreater(p["stop"],p["entry"]);self.assertLessEqual(p["budget"],50.01);self.assertAlmostEqual(E.equity(s),1000,delta=.6)
-        p,s,ev=self.close(.95);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);self.assertLess(s["positions"]["DEMO-B"]["stop"],p["entry"])
-        self.store.save(s,[]);x=p["entry"]*.985;ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},time.time(),s["day"]);self.assertEqual(ev[0]["reason"],"Stop suiveur")
+        s=self.store.state();p=s["positions"]["DEMO-B"];self.assertGreater(p["stop"],p["entry"]);self.assertLessEqual(p["budget"],200.01);self.assertAlmostEqual(E.equity(s),1000,delta=2)
+        p,s,ev=self.close(.965);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);self.assertLess(s["positions"]["DEMO-B"]["stop"],p["entry"])
+        self.store.save(s,[]);x=p["entry"]*.996;ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},time.time(),s["day"]);self.assertEqual(ev[0]["reason"],"Stop suiveur")
         px=x*1.0005;hand=p["qty"]*(p["entry"]-px)-p["qty"]*(p["entry"]+px)*E.FEE-p["qty"]*p["entry"]*E.BORROW
         self.assertAlmostEqual(ev[0]["net"],hand,places=8);self.assertAlmostEqual(s["cash"],1000+hand,places=8)
     def test_loses_when_price_rises(self):
@@ -186,6 +186,34 @@ class Shorts(Base):
         self.svc.cat["DEMO-B"]["shortable"]=False;self.assertIn("Kraken ne permet pas",self.short()["decision"]);self.svc.cat["DEMO-B"]["shortable"]=True
         self.svc.set_pref(dict(shorts=False));self.assertIn("désactivés",self.short()["decision"]);self.svc.set_pref(dict(shorts=True));self.assertEqual(self.short()["decision"][:13],"ORDRE EXÉCUTÉ")
         self.assertIsNotNone(self.svc.snapshot()["positions"][0]["net"])
+class RiskAndWatch(Base):
+    go=lambda self,*a,**k:Orders.go(self,*a,**k)
+    def test_five_dollars_lost_ten_won(self):
+        for side in ("long","short"):
+            for hit,want in (("stop",-5),("take",10)):
+                for atr in (.015,.03,.06):
+                    self.assertIn("EXÉCUTÉ",self.go(side,True,atr=atr,gap=.0005)[0]["decision"]);s=self.store.state();p=s["positions"]["DEMO-B"];x=p[hit]
+                    ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertAlmostEqual(ev[0]["net"],want,delta=.12,msg=(side,hit,atr))
+                    s=self.store.state();s.update(positions={},last_signal={},cash=1000.);self.store.save(s,[])
+    def test_stake_is_capped(self):
+        self.go("long",True,atr=.006,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];self.assertLessEqual(p["budget"],200.01);self.assertGreater(p["budget"],190)
+    def exits(self):
+        self.svc.quote_cycle();return self.store.history(1)[0]
+    def test_leaves_when_market_turns(self):
+        self.go("long",True,gap=.0005);self.svc.quote_cycle();self.assertEqual(self.store.state()["positions"]["DEMO-B"]["watch"]["state"],"ok")
+        self.svc.market_up=lambda t:False;e=self.exits();self.assertEqual(e["reason"],"Sortie anticipée");self.assertIn("sous sa moyenne",e["plain"]);self.assertEqual(self.store.state()["positions"],{})
+    def test_leaves_on_shock_and_empty_book(self):
+        self.assertTrue(E.shock([0,100,0,0,95],2,False));self.assertFalse(E.shock([0,100,0,0,95],2,True));self.assertFalse(E.shock([0,100,0,0,97],2,False))
+        self.go("long",True,gap=.0005);self.svc.health["DEMO-B"]=dict(shock=time.time()+1);self.assertIn("grosse bougie",self.exits()["plain"])
+        s=self.store.state();s["last_signal"]={};self.store.save(s,[]);self.store.db.execute("DELETE FROM events");self.svc.health={}
+        self.go("long",True,gap=.0005);self.svc.feed.depth=lambda x:[10,10];self.svc.health={};self.svc.watch_books();self.svc.quote_cycle();self.assertEqual(self.store.state()["positions"]["DEMO-B"]["watch"]["state"],"attention")
+        self.svc.health["DEMO-B"]["at"]=0;self.svc.watch_books();self.assertIn("presque plus personne",self.exits()["plain"])
+    def test_leaves_on_bad_news_only_when_against_us(self):
+        for side,titles,gone in (("long",["Bitcoin hacked"],0),("long",["DEMO-B token exploited, hackers drain funds"],1),("short",["DEMO-B token exploited, hackers drain funds"],0),("short",["DEMO-B surges to record high","DEMO-B wins approval, price soars"],1)):
+            self.go(side,True,gap=.0005);self.assertIn("DEMO-B",self.store.state()["positions"]);self.svc.demo=False;self.svc.cat_at=time.time()
+            self.svc.items=items(titles,"crypto")+items(QUIET,"monde");self.svc.world=N.climate(self.svc.items,[],NOW);self.svc.news_at=time.time();self.svc.cat["DEMO-B"]["category"]="Crypto"
+            self.svc.quote_cycle();self.assertEqual("DEMO-B" not in self.store.state()["positions"],bool(gone),titles)
+            self.svc.demo=True;self.svc.items=[];s=self.store.state();s.update(positions={},last_signal={},cash=1000.);self.store.save(s,[]);self.store.db.execute("DELETE FROM events")
 class Orders(Base):
     def go(self,side="long",choice=True,atr=.01,gap=.01,**prefs):
         """A signal whose level is `gap` away from the price."""

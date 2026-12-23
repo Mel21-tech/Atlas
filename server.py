@@ -105,7 +105,7 @@ def signed(v): return ("+" if v>=0 else "−")+money(abs(v))
 def short_price(v): return (f"{v:.2f}" if v>=1 else f"{v:.6g}").replace(".",",")
 WHY={E.SHORT:"la tendance de fond est baissière et le prix vient de casser son plancher avec du volume",E.TREND:"la tendance de fond est haussière et le prix vient de dépasser son plafond avec du volume","Tendance":"la tendance monte","Cassure":"le prix vient de dépasser un plafond avec beaucoup de volume","Retour à la moyenne":"le prix est anormalement bas par rapport à sa moyenne"}
 END={"Take profit":"l'objectif est atteint","Stop loss":"le prix a touché le seuil de protection","Stop suiveur":"le mouvement s'est inversé, donc le stop suiveur a joué",
-     "Appel de marge":"le prix a trop monté, rachat forcé","Durée maximale":"la durée maximale est écoulée","Limite globale / arrêt manuel":"tu as demandé l'arrêt, ou la limite de perte globale est atteinte"}
+     "Appel de marge":"le prix a trop monté, rachat forcé","Sortie anticipée":"j'ai repéré un problème","Durée maximale":"la durée maximale est écoulée","Limite globale / arrêt manuel":"tu as demandé l'arrêt, ou la limite de perte globale est atteinte"}
 # Every losing trade gets one cause and the rule that now prevents or limits it.
 LESSONS={
     "calme":("le marché ne bougeait pas assez pour payer les frais.","Marché trop calme","Atlas exige maintenant un minimum de mouvement et écarte les jetons collés au dollar."),
@@ -131,11 +131,11 @@ def plain(e,name):
     if e["type"]=="ACHAT":
         n=e["analysis"].get("news") or {};extra=""
         if e.get("side")=="short":
-            if n.get("known"): extra=" et l'actu est mauvaise" if n["tone"]=="négative" else ", malgré une actu plutôt bonne (mise réduite)" if n["factor"]<1 else ""
+            if n.get("known"): extra=" et l'actu est mauvaise" if n["tone"]=="négative" else ", malgré une actu plutôt bonne" if n["factor"]<1 else ""
             return f"Je parie {money(e['budget'])} sur la baisse de {name} parce que {WHY[E.SHORT]}{extra}. Type d'ordre : {e.get('order')}. Stop loss à {short_price(e['stop'])}, il descend tout seul quand le prix baisse. Take profit à {short_price(e['take'])}."
-        if n.get("known"): extra=" et l'actu est bonne" if n["tone"]=="positive" else ", malgré une actu mitigée (mise réduite)" if n["factor"]<1 else " et rien d'inquiétant dans l'actu"
+        if n.get("known"): extra=" et l'actu est bonne" if n["tone"]=="positive" else ", malgré une actu mitigée" if n["factor"]<1 else " et rien d'inquiétant dans l'actu"
         return f"J'ai acheté {name} pour {money(e['budget'])} parce que {WHY.get(e['analysis']['choice'],'un signal est validé')}{extra}. "+f"Type d'ordre : {e.get('order') or 'Buy by Market'}. Stop loss à {short_price(e['stop'])}, il remonte tout seul quand le prix monte. Take profit à {short_price(e['take'])}."
-    if e["type"]=="VENTE": return (f"J'ai fermé mon pari à la baisse sur {name}" if e.get("side")=="short" else f"J'ai vendu {name}")+f" parce que {END.get(e['reason'],e['reason'])}. Résultat : {signed(e['net'])}."+(" Leçon : "+LESSONS[e["lesson"]][0] if e.get("lesson") else "")
+    if e["type"]=="VENTE": return (f"J'ai fermé mon pari à la baisse sur {name}" if e.get("side")=="short" else f"J'ai vendu {name}")+f" parce que {END.get(e['reason'],e['reason'])}{' : '+e['note'] if e.get('note') else ''}. Résultat : {signed(e['net'])}."+(" Leçon : "+LESSONS[e["lesson"]][0] if e.get("lesson") else "")
     return e["reason"]
 def summarize(closed,values,start):
     """Figures of the statistics page."""
@@ -170,7 +170,7 @@ class Service:
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
         self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True),**store.get("prefs",{}))
-        self.sources=D.Sources(store);self.seen={};self.replays=store.get("replays50",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
+        self.sources=D.Sources(store);self.seen={};self.health={};self.replays=store.get("replays51",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
         if not self.vapid: self.vapid=P.new_key();store.put("vapid",self.vapid)
     # --- notifications -------------------------------------------------
@@ -278,7 +278,7 @@ class Service:
             self.quotes=q
             s=self.store.state(); s["heartbeat"]=now;s["last_error"]="";s["catalog"]=len(self.cat);s["cycle"]+=1
             before=s["status"]
-            es=[self.finish(e) for e in E.manage(s,q,now,datetime.fromtimestamp(now,PARIS).date().isoformat())]
+            es=[self.finish(e) for e in E.manage(s,q,now,datetime.fromtimestamp(now,PARIS).date().isoformat(),self.surveil(s,q,now))]
             es+=[self.finish(e) for e in E.work_orders(s,q,now,lambda k:(self.cat[k]["minimum"],self.cat[k]["decimals"],self.cat[k]["costmin"]),self.recheck)]
             self.benchmark(s,q)
             self.store.save(s,es)
@@ -314,7 +314,7 @@ class Service:
             out=self.urgent;self.urgent=None;return out
         now=time.time();size=E.TREND_FRAME*60;slot=int(now//size)*size-size
         if now-slot-size>=20:  # let Kraken commit the candle
-            for sym in self.trend_markets():
+            for sym in dict.fromkeys([k for k in self.store.state()["positions"] if k in self.cat]+self.trend_markets()):
                 bar,tried=self.seen.get(sym,(0,0))
                 if bar<slot and now-tried>=300:
                     self.seen[sym]=(bar,now);return sym,E.TREND_FRAME
@@ -322,6 +322,48 @@ class Service:
             symbols=sorted((x for x in self.cat if x in self.quotes and not self.banned(x)),key=lambda x:self.quotes[x]["volume"],reverse=True)
             self.queue=[(x,60) for x in symbols[:E.TREND_MARKETS]]+[(x,E.TREND_FRAME) for x in symbols if self.seen.get(x,(0,0))[0]<slot]
         return self.queue.pop(0) if self.queue else None
+    def surveil(self,s,q,now):
+        """Every price cycle, re-examine each open position. Returns {market: reason to leave}."""
+        out={}
+        for sym,p in s["positions"].items():
+            short=E.is_short(p);checks=[];leave=None;meta=self.cat.get(sym,{});h=self.health.get(sym,{})
+            def add(name,status,text):
+                nonlocal leave
+                checks.append(dict(name=name,status=status,text=text))
+                if status=="bloque" and not leave:leave=text[:1].lower()+text[1:].rstrip(".")
+            if p["analysis"]["frame"]==E.TREND_FRAME:
+                up=self.market_up(now)
+                if up is None:add("Marché global","prudence","Tendance du Bitcoin inconnue pour l'instant.")
+                elif short and up and not self.demo:add("Marché global","bloque","Le Bitcoin est repassé au-dessus de sa moyenne sur 100 jours.")
+                elif not short and not up and self.prefs["guard"]:add("Marché global","bloque","Le Bitcoin est repassé sous sa moyenne sur 100 jours.")
+                else:add("Marché global","ok","Toujours dans le bon sens.")
+                if h.get("shock",0)>p["opened"]:add("Graphique","bloque","Une grosse bougie est partie à contre-sens.")
+                else:add("Graphique","ok","Pas de mouvement violent à contre-sens.")
+            if not self.demo and meta:
+                n=self.verdict(sym,now)
+                if not n["known"]:add("Actualité","prudence","Actualités indisponibles.")
+                elif not short and n["own_block"]:add("Actualité","bloque","Nouvelle très négative sur cet actif : « "+n["titles"][0]["title"][:90]+" ».")
+                elif short and n["score"]>=2.5 and len(n["titles"])>=2:add("Actualité","bloque","Nouvelles très positives sur cet actif : « "+n["titles"][0]["title"][:90]+" ».")
+                else:add("Actualité","ok","Rien de grave sur cet actif, ton "+n["tone"]+".")
+                if n["known"]:
+                    if n["level"]=="Extrême" and not short and meta["category"]!="Or":add("Géopolitique","bloque","Tension mondiale extrême.")
+                    else:add("Géopolitique","ok" if n["level"]=="Normal" else "prudence","Tension mondiale "+{"Extrême":"extrême","Tendu":"élevée","Normal":"habituelle","Inconnu":"inconnue"}[n["level"]]+".")
+            if h.get("thin",0)>=2:add("Liquidité","bloque","Presque plus personne n'achète ni ne vend sur ce marché.")
+            elif "depth" in h:add("Liquidité","prudence" if h["thin"] else "ok",D.compact(h["depth"])+" disponibles à moins de 1 % du prix.")
+            if sym not in q:add("Cours","prudence","Pas de cours frais pour ce marché.")
+            p["watch"]=dict(at=now,checks=checks,state="sortie" if leave else "attention" if any(c["status"]=="prudence" for c in checks) else "ok")
+            if leave:out[sym]=leave
+        return out
+    def watch_books(self):
+        """One order book at a time: each open position is refreshed about every 10 min."""
+        now=time.time()
+        with self.lock:
+            held=list(self.store.state()["positions"]);self.health={k:v for k,v in self.health.items() if k in held}
+            sym=next((k for k in held if now-self.health.get(k,{}).get("at",0)>600),None)
+            if not sym:return
+            h=self.health.setdefault(sym,{});h["at"]=now
+        depth=min(self.feed.depth(sym))
+        with self.lock:h["depth"]=depth;h["thin"]=h.get("thin",0)+1 if depth<500 else 0
     def basic_veto(self,sym,side):
         """Cheap reasons not to open a file at all."""
         if sym not in self.trend_markets():return "marché trop peu échangé"
@@ -365,6 +407,8 @@ class Service:
     def scan(self):
         try:self.refresh_regime()
         except Exception as e:print("Marché global : "+str(e)[:160],flush=True)
+        try:self.watch_books()
+        except Exception as e:print("Surveillance : "+str(e)[:160],flush=True)
         with self.lock: job=self.pick()
         if not job:return
         sym,frame=job
@@ -376,7 +420,7 @@ class Service:
         a=E.analyze(rows,frame,now)
         if a is None:return
         if frame==E.TREND_FRAME and len(rows)>=300 and now-self.replays.get(sym,{}).get("at",0)>20*3600 and sym in self.trend_markets() and self.market_up(now) is not None:
-            r=dict(trades=E.replay(rows,"long",self.market_up),all=E.replay(rows),short=E.replay(rows,"short",lambda t:self.market_up(t) is False) if self.cat[sym]["shortable"] else [],hold=rows[-1][4]/rows[-420][4]-1 if len(rows)>420 else 0.0);self.replays[sym]=dict(r,at=now,days=(len(rows)-300)/6);self.store.put("replays50",self.replays)
+            r=dict(trades=E.replay(rows,"long",self.market_up),all=E.replay(rows),short=E.replay(rows,"short",lambda t:self.market_up(t) is False) if self.cat[sym]["shortable"] else [],hold=rows[-1][4]/rows[-420][4]-1 if len(rows)>420 else 0.0);self.replays[sym]=dict(r,at=now,days=(len(rows)-300)/6);self.store.put("replays51",self.replays)
         # Network research happens before taking the lock.
         book=None;veto=None;side=a["choice"] or a.get("setup")
         if frame==E.TREND_FRAME and side:
@@ -391,7 +435,9 @@ class Service:
             # Reuse only fresh, complete quotes and refuse if any open position is unpriced.
             events=[]; q=self.quotes.get(sym)
             # Guard based on actual paper outcomes. This veto does not alter historical scores.
-            if frame==E.TREND_FRAME:self.seen[sym]=(a["bar"],now)
+            if frame==E.TREND_FRAME:
+                self.seen[sym]=(a["bar"],now);p=s["positions"].get(sym)
+                if p and a["bar"]+frame*60>p["opened"] and E.shock(rows[-1],p["analysis"]["features"]["atr"],E.is_short(p)):self.health.setdefault(sym,{})["shock"]=a["bar"]+frame*60
             if a["choice"]:
                 outcomes=self.store.recent_outcomes(sym,frame,a["choice"])
                 a["paper_feedback"]={"count":len(outcomes),"net":sum(outcomes)}
@@ -445,7 +491,7 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
-            return dict(version="5.0",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.POS_CAP,memes=self.prefs["memes"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            return dict(version="5.1",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,
@@ -607,7 +653,7 @@ def main():
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
     if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop)]
-    print(f"Atlas 5.0 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    print(f"Atlas 5.1 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

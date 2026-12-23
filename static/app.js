@@ -40,7 +40,7 @@ function entry(e){
 }
 function attachEvents(el){el.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>openEvent(b.dataset.event))}
 function positionCard(p){
- return '<button class="entry" data-pair="'+esc(p.symbol)+'"><div class="topline"><b>'+(p.side==='short'?'<span class="tag down">BAISSE</span> ':p.analysis.test?'<span class="tag">TEST</span> ':'')+esc(p.label)+'</b><b class="'+statusClass(p.net)+'">'+esc(money(p.net))+'</b></div><div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span></div><div class="rowmeta"><span>SL '+esc(price(p.stop))+'</span><span>'+(p.take?'TP '+esc(price(p.take)):p.side==='short'?'Suit la baisse':'Suit la hausse')+'</span></div>'+track(p)+'<p>'+esc(p.analysis.choice)+' · '+esc(p.analysis.style)+'</p></button>';
+ return '<button class="entry" data-pair="'+esc(p.symbol)+'"><div class="topline"><b>'+(p.side==='short'?'<span class="tag down">BAISSE</span> ':p.analysis.test?'<span class="tag">TEST</span> ':'')+esc(p.label)+'</b><b class="'+statusClass(p.net)+'">'+esc(money(p.net))+'</b></div><div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span></div><div class="rowmeta"><span>SL '+esc(price(p.stop))+'</span><span>'+(p.take?'TP '+esc(price(p.take)):p.side==='short'?'Suit la baisse':'Suit la hausse')+'</span></div>'+track(p)+'<p>'+esc(p.analysis.choice)+' · '+esc(p.analysis.style)+'</p>'+watchHtml(p.watch)+'</button>';
 }
 // Where the price stands between the stop and the target.
 function track(p){if(p.side==='short'){const end=p.take||Math.min(p.low,p.entry-p.risk),v=Math.round(Math.max(0,Math.min(1,(p.stop-p.mark)/(p.stop-end)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}const v=Math.round(Math.max(0,Math.min(1,(p.mark-p.stop)/((p.take||Math.max(p.high,p.entry+p.risk))-p.stop)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}
@@ -118,6 +118,11 @@ const marks={ok:['✓','pos'],prudence:['!','warn'],bloque:['✕','neg'],manque:
 function dossierHtml(a){
  const d=a?.dossier;if(!d)return '';
  return '<div class="model dossier"><strong>Dossier d’analyse · '+(d.ready?'complet':'pas d’ordre')+'</strong>'+d.checks.map(c=>'<div class="check"><b class="'+marks[c.status][1]+'">'+marks[c.status][0]+'</b><div><b>'+esc(c.name)+'</b><p>'+esc(c.text)+'</p></div></div>').join('')+'</div>';
+}
+function watchHtml(w){
+ if(!w)return '';
+ const t={ok:['Tout va bien','pos'],attention:['À surveiller','warn'],sortie:['Problème, sortie en cours','neg']}[w.state],more=w.checks.filter(c=>c.status!=='ok');
+ return '<div class="watch"><i class="eye '+w.state+'"></i><span class="'+t[1]+'">'+t[0]+'</span>'+(more.length?'<small>'+esc(more.map(c=>c.text).join(' '))+'</small>':'<small>'+esc(w.checks.map(c=>c.name.toLowerCase()).join(', ')||'cours')+' : rien à signaler</small>')+'</div>';
 }
 function orderCard(o){
  return '<div class="entry order '+(o.short?'loss':'buy')+'"><div class="topline"><b><span class="tag'+(o.short?' down':'')+'">'+esc(o.name)+'</span> '+esc(o.label)+'</b><button data-cancel="'+esc(o.symbol)+'" class="ghost">Annuler</button></div><div class="rowmeta"><span>Niveau '+esc(price(o.level))+'</span><span>Actuel '+esc(price(o.mark))+'</span>'+(o.limit?'<span>Limite '+esc(price(o.limit))+'</span>':'')+'</div><div class="rowmeta"><span>SL '+esc(price(o.stop))+'</span><span>TP '+esc(price(o.take))+'</span></div><p>'+esc(o.why)+'. Expire le '+esc(stamp(o.until).slice(0,11))+'.</p></div>';

@@ -1,7 +1,7 @@
 """The file Atlas must complete before any order: ten checks, each with a plain sentence.
 
 Rule: one blocking point, one missing piece of information or more than three
-warnings, and nothing is sent. Warnings also shrink the stake.
+warnings, and nothing is sent.
 """
 import json, os, re, html, time, urllib.parse, urllib.request
 import engine as E
@@ -116,9 +116,9 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     elif replay is None: add("Passé sur ce marché","manque","Rejeu de la règle pas encore calculé.")
     elif not tr: add("Passé sur ce marché","ok","Aucun cas semblable ces derniers mois.")
     else: add("Passé sur ce marché","prudence" if len(tr)>=2 and avg<-.03 else "ok",f"{len(tr)} cas semblable{'s' if len(tr)>1 else ''} rejoué{'s' if len(tr)>1 else ''} : {avg*100:+.1f} % en moyenne.".replace(".",",",1))
-    same=sum(E.is_short(p)==short for p in positions.values());stop=(E.SHORT_STOP if short else E.TREND_STOP)*atr;take=(E.SHORT_TAKE if short else E.TREND_TAKE)*atr
-    add("Risque","bloque" if same>=MAX_SAME_SIDE or stop>=.25 else "ok",f"Perte prévue au stop {stop*100:.1f} %, objectif {take*100:.1f} %, {same} position{'s' if same>1 else ''} déjà dans ce sens.".replace(".",",",2))
+    same=sum(E.is_short(p)==short for p in positions.values());stop=(E.SHORT_STOP if short else E.TREND_STOP)*atr
+    add("Risque","bloque" if same>=MAX_SAME_SIDE or stop>=.25 else "ok",f"Stop loss à {stop*100:.1f} %".replace(".",",")+f" du prix. Perte maximale prévue {E.RISK_USD:.0f} $, gain visé {E.GAIN_USD:.0f} $. {same} position{'s' if same>1 else ''} déjà dans ce sens.")
     block=[c for c in out if c["status"]=="bloque"];miss=[c for c in out if c["status"]=="manque"];warn=[c for c in out if c["status"]=="prudence"]
     ready=not block and not miss and len(warn)<=MAX_WARN
     why="" if ready else (block or miss or [dict(name="Trop de points de prudence",text=str(len(warn))+" sur "+str(MAX_WARN)+" admis.")])[0]
-    return dict(checks=out,ready=ready,warnings=len(warn),factor=.85**len(warn),why=why and why["name"]+" : "+why["text"])
+    return dict(checks=out,ready=ready,warnings=len(warn),factor=1.0,why=why and why["name"]+" : "+why["text"])

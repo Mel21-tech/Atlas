@@ -59,3 +59,4 @@ dialog[open]{animation:pop .32s cubic-bezier(.2,.8,.2,1)}dialog::backdrop{backdr
 .tag{display:inline-block;font-size:10px;letter-spacing:.05em;padding:2px 7px;border-radius:9px;background:#3a3220;color:#ffd49a;vertical-align:1px}
 .tag.down{background:#3a2020;color:#ffa59a}
 .check{display:flex;gap:11px;padding:9px 0;border-top:1px solid var(--line)}.check:first-of-type{border-top:0}.check>b{width:16px;flex:none;text-align:center}.check p{margin:2px 0 0;font-size:13px}.source{color:var(--mint)}.order .ghost{min-height:34px;padding:4px 12px}
+.watch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:10px;font-size:13px}.watch small{flex-basis:100%}.eye{width:8px;height:8px;border-radius:50%;background:var(--mint);animation:breathe 2.4s infinite}.eye.attention{background:#ffd49a}.eye.sortie{background:var(--red)}
