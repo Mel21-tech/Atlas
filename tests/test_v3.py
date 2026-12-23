@@ -1,10 +1,10 @@
 """News, notifications, statistics, preferences and login. No network."""
-import sys,pathlib,unittest,time,tempfile,json,threading,base64,urllib.request,urllib.error
+import math,calendar,io,sys,pathlib,unittest,time,tempfile,json,threading,base64,urllib.request,urllib.error
 from email.utils import format_datetime
 from datetime import datetime,timezone
 from http.server import ThreadingHTTPServer
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
-import engine as E, news as N, push as P, server as S, market as M
+import engine as E, news as N, push as P, server as S, market as M, analyst as A, backtest as B
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 NOW=time.time()
@@ -157,7 +157,7 @@ class Flow(Base):
 class Shorts(Base):
     def short(self,sym="DEMO-B",**k):
         q=self.svc.quotes[sym];p=q["last"];self.svc.market_up=lambda t:False
-        a=dict(choice=E.SHORT,frame=240,style="x",bar=time.time()-14400-60,features=dict(atr=p*.01,price=p,support=p*1.01,resistance=p*1.2),explanation="x",chart=[],evidence=[],cautions=[]);a.update(setup=None,level=p);a["features"].update(volume_ratio=2,sma50d=p*1.2,support=p*1.0005);a["features"].update(k)
+        a=dict(choice=E.SHORT,frame=240,style="x",bar=time.time()-14400-60,features=dict(atr=p*.013,price=p,support=p*1.01,resistance=p*1.2),explanation="x",chart=[],evidence=[],cautions=[]);a.update(setup=None,level=p);a["features"].update(volume_ratio=2,sma50d=p*1.2,support=p*1.0005);a["features"].update(k)
         old=E.analyze;E.analyze=lambda *x:a;self.svc.pick=lambda:(sym,240)
         try:self.svc.scan()
         finally:E.analyze=old
@@ -167,7 +167,7 @@ class Shorts(Base):
     def test_gains_when_price_falls_and_books_balance(self):
         self.sent();self.assertEqual(self.short()["decision"][:13],"ORDRE EXÉCUTÉ");m=self.sent()[0];self.assertIn("parie à la baisse",m["title"]);self.assertIn("Sell by Market",m["body"])
         s=self.store.state();p=s["positions"]["DEMO-B"];self.assertGreater(p["stop"],p["entry"]);self.assertLessEqual(p["budget"],200.01);self.assertAlmostEqual(E.equity(s),1000,delta=2)
-        p,s,ev=self.close(.965);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);self.assertLess(s["positions"]["DEMO-B"]["stop"],p["entry"])
+        p,s,ev=self.close(.955);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);self.assertLess(s["positions"]["DEMO-B"]["stop"],p["entry"])
         self.store.save(s,[]);x=p["entry"]*.996;ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},time.time(),s["day"]);self.assertEqual(ev[0]["reason"],"Stop suiveur")
         px=x*1.0005;hand=p["qty"]*(p["entry"]-px)-p["qty"]*(p["entry"]+px)*E.FEE-p["qty"]*p["entry"]*E.BORROW
         self.assertAlmostEqual(ev[0]["net"],hand,places=8);self.assertAlmostEqual(s["cash"],1000+hand,places=8)
@@ -196,7 +196,7 @@ class RiskAndWatch(Base):
                     ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertAlmostEqual(ev[0]["net"],want,delta=.12,msg=(side,hit,atr))
                     s=self.store.state();s.update(positions={},last_signal={},cash=1000.);self.store.save(s,[])
     def test_stake_is_capped(self):
-        self.go("long",True,atr=.006,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];self.assertLessEqual(p["budget"],200.01);self.assertGreater(p["budget"],190)
+        self.addCleanup(setattr,E,"FEE_SHARE",E.FEE_SHARE);E.FEE_SHARE=1;self.go("long",True,atr=.006,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];self.assertLessEqual(p["budget"],200.01);self.assertGreater(p["budget"],190)
     def exits(self):
         self.svc.quote_cycle();return self.store.history(1)[0]
     def test_leaves_when_market_turns(self):
@@ -215,11 +215,11 @@ class RiskAndWatch(Base):
             self.svc.quote_cycle();self.assertEqual("DEMO-B" not in self.store.state()["positions"],bool(gone),titles)
             self.svc.demo=True;self.svc.items=[];s=self.store.state();s.update(positions={},last_signal={},cash=1000.);self.store.save(s,[]);self.store.db.execute("DELETE FROM events")
 class Orders(Base):
-    def go(self,side="long",choice=True,atr=.01,gap=.01,**prefs):
+    def go(self,side="long",choice=True,atr=.013,gap=.01,**prefs):
         """A signal whose level is `gap` away from the price."""
         sym="DEMO-B";p=self.svc.quotes[sym]["last"];sh=side=="short";d=-1 if sh else 1;self.svc.market_up=lambda t:not sh
         k=E.SHORT if sh else E.TREND;lv=p*(1-d*gap) if choice else p*(1+d*gap)
-        a=dict(choice=k if choice else None,setup=None if choice else k,level=lv,frame=240,style="x",bar=time.time()-14400-60,explanation="x",chart=[],evidence=[],cautions=[],features=dict(atr=p*atr,price=p,support=lv if sh else p*.9,resistance=p*1.1 if sh else lv,sma50d=p*(1.2 if sh else .8)))
+        a=dict(choice=k if choice else None,setup=None if choice else k,level=lv,frame=240,style="x",bar=time.time()-14400-60,explanation="x",chart=[],evidence=[],cautions=[],features=dict(atr=p*atr,price=p,rsi=55,volume_ratio=1.5,support=lv if sh else p*.9,resistance=p*1.1 if sh else lv,sma50d=p*(1.2 if sh else .8)))
         old=E.analyze;E.analyze=lambda *x:a;self.svc.pick=lambda:(sym,240)
         try:self.svc.scan()
         finally:E.analyze=old
@@ -228,7 +228,7 @@ class Orders(Base):
         s=self.store.state();q=dict(self.svc.quotes);q["DEMO-B"]=dict(bid=x*.9999,ask=x*1.0001,last=x,volume=1,at=time.time());c=self.svc.cat
         ev=E.work_orders(s,q,now or time.time(),lambda k:(0,8,0),self.svc.recheck);self.store.save(s,[self.svc.finish(e) for e in ev]);return s,ev
     def test_all_six_waiting_orders_and_market(self):
-        for side,choice,atr,name in (("long",1,.01,"Buy Limit"),("short",1,.01,"Sell Limit"),("long",0,.01,"Buy Stop"),("short",0,.01,"Sell Stop"),("long",0,.03,"Buy Stop Limit"),("short",0,.03,"Sell Stop Limit")):
+        for side,choice,atr,name in (("long",1,.013,"Buy Limit"),("short",1,.013,"Sell Limit"),("long",0,.013,"Buy Stop"),("short",0,.013,"Sell Stop"),("long",0,.03,"Buy Stop Limit"),("short",0,.03,"Sell Stop Limit")):
             a,p,lv=self.go(side,bool(choice),atr);self.assertEqual(a["decision"],"ORDRE PLACÉ · "+name)
             o=self.store.state()["orders"]["DEMO-B"];d=1 if side=="long" else -1;self.assertGreater(d*(o["take"]-o["level"]),0);self.assertLess(d*(o["stop"]-o["level"]),0)
             s,ev=self.tick(p);self.assertEqual(ev,[]);self.assertEqual(s["cash"],1000)
@@ -249,7 +249,7 @@ class Orders(Base):
         self.svc.demo=False;self.fake_sources();self.svc.refresh_regime=lambda:None
         def why():
             s=self.store.state();s["orders"]={};self.store.save(s,[]);return self.go()[0]
-        a=why();self.assertEqual(a["decision"],"ORDRE PLACÉ · Buy Limit");self.assertEqual(len(a["dossier"]["checks"]),10)
+        a=why();self.assertEqual(a["decision"],"ORDRE PLACÉ · Buy Limit");self.assertEqual(len(a["dossier"]["checks"]),11)
         src=self.svc.sources;src.value="fiche absente";self.assertIn("Fiche du projet",why()["decision"]);src.value=None
         src.project=lambda b,p:None;self.assertIn("trop petit",why()["decision"]);del src.project
         src.fear=dict(value=50,at=0);self.assertIn("Humeur",why()["decision"]);src.fear=dict(value=50,at=time.time())
@@ -286,4 +286,87 @@ class Login(Base):
             for _ in range(9):call("/api/login",{"password":"faux"})
             self.assertIn("5 minutes",call("/api/login",{"password":"un-vrai-mot-de-passe"})[1].decode())
         finally:srv.shutdown();srv.server_close()
+class FeesAndRestart(Base):
+    def test_calm_markets_are_refused(self):
+        a=Orders.go(self,"long",True,atr=.007,gap=.0005)[0];self.assertIn("PAS D'ORDRE · Frais",a["decision"])
+        self.assertAlmostEqual(E.fee_share(.01,False,.001),.01/.04);self.assertGreater(E.fee_share(.01,True),E.fee_share(.01,False))
+    def test_restart(self):
+        Orders.go(self,"long",True,gap=.0005);self.svc.set_pref(dict(symbol="DEMO-C",list="favorites"));self.svc.quote_cycle();s=self.store.state();s["status"]="locked";s["cash"]=500.;self.store.save(s,[])
+        self.svc.control("restart");s=self.store.state();self.assertEqual([s["cash"],s["positions"],s["orders"],s["status"],E.equity(s)],[1000.,{},{},"run",1000.])
+        self.assertEqual([e["type"] for e in self.store.history()],["SYSTÈME"]);self.assertEqual(self.svc.prefs["favorites"],["DEMO-C"]);self.assertEqual(self.store.closed(),[])
+        kept=[r[0] for r in self.store.db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'events_%'")];self.assertEqual(self.store.db.execute(f"SELECT count(*) FROM {kept[0]}").fetchone()[0],1)
+        self.svc.quote_cycle();self.assertEqual(self.svc.statistics()["count"],0)
+class Ai(Base):
+    def reply(self,out,**kw):return dict(dict(content=[dict(type="thinking",thinking="x"),dict(type="text",text=json.dumps(out))],stop_reason="end_turn",usage=dict(input_tokens=1000,output_tokens=1000)),**kw)
+    def setUp(self):
+        super().setUp();self.an=A.Analyst(self.store,"test");self.sent_=[]
+    def plug(self,answer):
+        def post(body):
+            self.sent_.append(body);x=answer(body) if callable(answer) else answer
+            if isinstance(x,Exception):raise x
+            return x
+        self.an.post=post
+    def test_reads_and_bounds(self):
+        its=items(["Bitcoin wallet firm hacked","Solana network halted after exploit"],"crypto");self.plug(self.reply(dict(articles=[dict(numero=0,actifs=[dict(symbole="btc",impact=-1),dict(symbole="<b>",impact=3)],crypto=-9,tension=7,resume="Une  société est piratée."),dict(numero=9,actifs=[],crypto=0,tension=0,resume=""),dict(numero=1,actifs=[dict(symbole="SOL",impact="x")],crypto=0,tension=0,resume="")])))
+        r=self.an.read(its,NOW);self.assertEqual(list(r.values()),[dict(assets={"BTC":-1},crypto=-3,tension=3,resume="Une société est piratée.")])
+        self.assertEqual(self.sent_[0]["output_config"]["format"]["type"],"json_schema");self.assertAlmostEqual(self.an.usage()["usd"],.0006)
+        done=[N.apply(i,r[i["id"]]) if i["id"] in r else i for i in its];self.assertEqual(len([i for i in done if "ai" not in i]),1)
+    def test_understanding_beats_keywords(self):
+        ai=lambda a,c=0,t=0:dict(assets=a,crypto=c,tension=t,resume="Résumé.")
+        one=lambda title,x,kind="crypto":N.apply(items([title],kind)[0],x)
+        quiet=items(QUIET,"monde");V=lambda its,b="SOL":N.assess(its+quiet,N.climate(its+quiet,[],NOW),b,"Crypto",NOW)
+        self.assertTrue(V(items(["Solana wallet hacked, says firm"],"crypto"))["own_block"]);self.assertFalse(V([one("Solana wallet hacked, says firm",ai({"SOL":-1}))])["own_block"])
+        v=V([one("Validators stop producing blocks",ai({"SOL":-3}))]);self.assertTrue(v["own_block"]);self.assertEqual(v["titles"][0]["resume"],"Résumé.")
+        self.assertEqual(N.climate([one("War museum opens",ai({},0,0),"monde") for _ in range(6)],[],NOW)["tension"],0)
+    def test_errors_never_open_the_door(self):
+        self.plug(urllib.error.HTTPError("u",401,"no",{},io.BytesIO(b"{}")));self.assertEqual(self.an.read(items(["x hacked"],"crypto"),NOW),{});self.assertIn("Clé refusée",self.an.error)
+        n=len(self.sent_);self.an.read(items(["y"],"crypto"),NOW);self.assertEqual(len(self.sent_),n)
+        self.an.retry=0;self.plug(self.reply({},stop_reason="max_tokens"));self.assertIsNone(self.an.opinion("k","f"))
+        self.an.retry=0;u=self.an.usage();u["usd"]=9;self.store.put("analyst",u);self.assertIsNone(self.an.opinion("k","f"));self.assertIn("Budget",self.an.error)
+        self.assertFalse(A.Analyst(self.store,"").on)
+    def test_opinion_can_block_a_trade(self):
+        self.svc.analyst=self.an;self.svc.demo=False;self.fake_sources();self.svc.refresh_regime=lambda:None
+        for avis,want in (("bloque","PAS D'ORDRE · Avis de l'analyste IA : Vote décisif demain"),("ok","ORDRE PLACÉ · Buy Limit")):
+            self.an.cache.clear();self.plug(self.reply(dict(avis=avis,raison="Vote décisif demain.")));a=Orders.go(self)[0];self.assertIn(want,a["decision"]);self.assertIn("Sens : achat",self.sent_[-1]["messages"][0]["content"])
+        self.assertEqual(len(a["dossier"]["checks"]),12)
+    def test_readings_survive_the_next_download(self):
+        self.svc.analyst=self.an;self.plug(lambda b:self.reply(dict(articles=[dict(numero=k,actifs=[],crypto=0,tension=1,resume="Vu.") for k in range(25)])))
+        old=N.download;N.download=lambda u:feed(QUIET)
+        try:self.svc.news_cycle();n=len(self.sent_);self.svc.news_cycle()
+        finally:N.download=old
+        self.assertGreater(n,0);self.assertEqual(len(self.sent_),n);self.assertTrue(all(i["ai"]["resume"]=="Vu." for i in self.svc.items));self.assertEqual(self.svc.headlines()["items"][0]["resume"],"Vu.")
+class Past(unittest.TestCase):
+    def flat(self,extra,n=320):
+        """A calm rise, then the candles under test."""
+        b=[];p=100.
+        for i in range(n):b.append([i*14400,p,p*1.01,p*.99,p*1.0005,100.]);p*=1.0005
+        return b+[[(n+k)*14400,*row] for k,row in enumerate(extra)]
+    def play(self,extra,**kw):
+        b=self.flat(extra);p=b[319][4];return B.run(dict(X=dict(bars=b,signals=B.signals(b),spread=0,shortable=True,volume=1)),lambda t:True,0,**kw)
+    def test_win_loss_and_harsh_order(self):
+        top=max(r[2] for r in self.flat([])[-20:]);go=[top*.99,top*1.0301,top*.99,top*1.03,300.]
+        back=lambda h,l:[top*1.03,h,l,top*1.02,100.]
+        for name,extra,want in (("gain",[go,back(top*1.031,top*.999),[top*1.02,top*1.3,top*1.0,top*1.25,100.]],10),("perte",[go,back(top*1.031,top*.999),[top*1.02,top*1.02,top*.8,top*.85,100.]],-5),
+                ("les deux dans la même bougie : la perte d'abord",[go,back(top*1.031,top*.999),[top*1.02,top*1.3,top*.8,top*1.1,100.]],-5)):
+            r=self.play(extra);self.assertEqual(len(r["sold"]),1,name);self.assertAlmostEqual(r["sold"][0]["net"],want,delta=.15,msg=name)
+    def test_no_future_and_hours(self):
+        b=self.flat([[120,130,119,129,900.]]);a=B.signals(b);b[-1][4]=1e-3;c=B.signals(b[:-1]);self.assertEqual({k:v["choice"] for k,v in a.items() if k<320},{k:v["choice"] for k,v in c.items()})
+        g=B.group([(0,1,2,.5,1.5,10),(3600,1.5,3,1,2,10),(14400*3,2,2,2,2,1)],14400*5);self.assertEqual(g[0],[0,1,3,.5,2,20]);self.assertEqual([x[0] for x in g],[0,14400,28800,43200]);self.assertEqual(g[1][5],0)
+        self.assertEqual(len(B.group([(0,1,2,.5,1.5,10)],7200)),0)
+    def test_whole_job(self):
+        with tempfile.TemporaryDirectory() as d:
+            now=int(time.time())//14400*14400;calls=[]
+            def get(self_,url):
+                calls.append(url);base=url.split("/products/")[1].split("-")[0]
+                if base=="NOPE":return None
+                a,b=[calendar.timegm(time.strptime(url.split(k)[1][:20],"%Y-%m-%dT%H:%M:%SZ")) for k in ("start=","end=")]
+                f=lambda t:100*math.exp(.15*math.sin(t/9e5)+.03*math.sin(t/5e4));return [[t,min(f(t),f(t+3600))*.997,max(f(t),f(t+3600))*1.003,f(t),f(t+3600),50+40*math.sin(t/3e4)] for t in range(a,b+1,3600)][::-1]
+            f=lambda t:100*math.exp(.15*math.sin(t/9e5)+.03*math.sin(t/5e4));mk=lambda s:dict(symbol=s,base=s,name=s,price=f(now),spread=.001,volume=5,shortable=True)
+            p=pathlib.Path(d);(p/"j").write_text(json.dumps(dict(cache=str(p/"c"),days=150,markets=[mk("BTC"),mk("NOPE"),dict(mk("OTHER"),price=5)])))
+            old=B.Prices.get;B.Prices.get=get
+            try:
+                B.main(str(p/"j"),str(p/"o"));n=len(calls);B.main(str(p/"j"),str(p/"o"))
+            finally:B.Prices.get=old
+            r=json.loads((p/"o").read_text());self.assertEqual([r["markets"],r["skipped"]],[1,["NOPE","OTHER"]]);self.assertEqual(len(r["variants"]),len(B.VARIANTS));self.assertGreater(r["variants"][0]["count"],0);self.assertLess(len(calls)-n,n/2)
+            self.assertEqual(E.GAIN_USD,10.)
 if __name__=="__main__":unittest.main(verbosity=1)

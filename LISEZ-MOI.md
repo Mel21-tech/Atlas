@@ -1,4 +1,4 @@
-# ATLAS 5.1 — moteur autonome de simulation
+# ATLAS 5.2 — moteur autonome de simulation
 
 Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé de courtier, aucun ordre réel. Les requêtes à Kraken sont publiques (catalogue, cours, bougies).
 
@@ -19,6 +19,10 @@ Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé
 - **Sources** : fiches CoinGecko (accès sans clé, `COINGECKO_KEY` facultatif), indice alternative.me.
 - **5 $ / 10 $ (5.1)** : la mise est calculée pour perdre 5 $ au premier stop et gagner 10 $ à l'objectif, frais compris, avec 20 % du portefeuille au maximum. Un saut de prix peut faire perdre un peu plus ; un marché très calme fait risquer moins. Sur le passé, viser 10 $ rapporte moins à la hausse que laisser courir (+1,55 $ contre +2,58 $ par trade) ; à la baisse cela ne change presque rien (-0,14 $ contre -0,28 $).
 - **Surveillance (5.1)** : toutes les 30 secondes, chaque position est réexaminée. Sortie immédiate si le marché global se retourne, si une bougie de 4 h part de plus de 2 ATR à contre-sens, si une nouvelle grave tombe sur l'actif, si la tension mondiale devient extrême (achats, sauf l'or) ou si le carnet se vide. Seules les deux premières règles ont pu être testées sur le passé. Sortir dès que le prix repasse légèrement le niveau a été testé et écarté : +0,53 $ au lieu de +1,55 $ par achat.
+- **Test sur le passé (5.2)** : `backtest.py` rejoue le vrai moteur (types d'ordres, stops, suivi, 6 positions, frais, verrous) sur deux ans de prix horaires Coinbase, une fois par semaine, dans un processus séparé. Dans une bougie, le prix défavorable passe toujours en premier. Non rejoués : actualités, fiches, carnets d'ordres, avis de l'IA. Biais : la liste des marchés est celle d'aujourd'hui, et le verrou journalier y est levé le lendemain.
+- **Poids des frais (5.2)** : aucun ordre si les frais dépassent 28 % de la perte prévue.
+- **Analyste IA (5.2)** : avec la variable `ANTHROPIC_API_KEY`, un modèle Claude lit les nouveaux articles toutes les 10 minutes, les résume et juge leur effet par actif, puis relit chaque trade avant l'ordre. Il peut bloquer un trade ou faire sortir plus tôt, jamais en ouvrir un ni augmenter une mise. Plafond : 0,50 $ par jour (`ANALYST_DAILY_USD`). Modèle : `ANALYST_MODEL` (par défaut `claude-haiku-5-5`). Sans clé, les mots-clés restent utilisés.
+- **Nouveau départ (5.2)** : Réglages > Nouveau départ remet 1 000 $ et archive l'ancien journal dans la base.
 - **Rejeu** : Atlas rejoue ses règles sur les 4 derniers mois environ des marchés suivis et affiche le résultat dans Stats.
 - **Statistiques**, comparaison avec un achat unique de Bitcoin au départ, explication de chaque trade en une phrase, favoris, liste noire, blocage des memecoins.
 - **Page de connexion** à la place de la fenêtre du navigateur : seul `ATLAS_PASSWORD` sert, `ATLAS_USER` n'est plus utilisé. Changer le mot de passe déconnecte tous les appareils.

@@ -1,4 +1,4 @@
-"""The file Atlas must complete before any order: ten checks, each with a plain sentence.
+"""The file Atlas must complete before any order: eleven checks, twelve with the AI analyst, each with a plain sentence.
 
 Rule: one blocking point, one missing piece of information or more than three
 warnings, and nothing is sent.
@@ -62,7 +62,7 @@ class Sources:
             except Exception as e: self.error="CoinGecko : "+str(e)[:80]
         return dict(c,detail=d)
 
-def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,positions,now,demo=False):
+def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,positions,now,demo=False,opinion=None):
     short=side=="short";f=a["features"];out=[]
     def add(name,status,text): out.append(dict(name=name,status=status,text=text))
     price=f["price"];atr=f["atr"]/price
@@ -111,6 +111,9 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     else:
         depth=min(book)
         add("Liquidité","bloque" if spread>.005 or depth<1000 else "prudence" if spread>.003 or depth<5000 else "ok",f"Écart achat-vente {spread*100:.2f} %".replace(".",",")+f", {compact(depth)} disponibles à moins de 1 % du prix.")
+    share=E.fee_share(atr,short,max(0,spread))
+    add("Frais","bloque" if share>E.FEE_SHARE else "ok",f"Les frais pèsent {share*100:.0f} % de la perte prévue"+(f", le maximum est {E.FEE_SHARE*100:.0f} % : ce marché bouge trop peu." if share>E.FEE_SHARE else "."))
+    if opinion: add("Avis de l'analyste IA",opinion["avis"],opinion["raison"])
     tr=(replay or {}).get("short" if short else "trades",[]);avg=sum(tr)/len(tr) if tr else 0
     if lost and now-lost<E.COOLDOWN: add("Passé sur ce marché","bloque","Perte il y a moins de 5 jours : pause.")
     elif replay is None: add("Passé sur ce marché","manque","Rejeu de la règle pas encore calculé.")

@@ -36,6 +36,7 @@ STOP_BUFFER=.05      # ATR beyond the level for stop orders
 STOP_ROOM=.25        # ATR allowed between trigger and execution for stop-limit orders
 WILD=.02             # from this ATR/price, a stop order becomes a stop-limit order
 MAX_ORDERS=8
+FEE_SHARE=.28        # above this share of the risk, fees eat the market: no trade
 BORROW=.0002         # borrowing cost at opening, then every 4 h
 MARGIN_CALL=1.8      # forced buy-back when the price reaches 1.8 x the entry
 MAX_DELAY=45*60      # seconds after the candle closed
@@ -156,6 +157,10 @@ def target(px,stop,short):
     gain=unit_loss(px,stop,short)*GAIN_USD/RISK_USD
     if short: return max((px*(1-FEE)-gain-7*px*BORROW)/((1+SLIP)*(1+FEE)),px*.05)
     return (px*(1+FEE)+gain)/((1-SLIP)*(1-FEE))
+def fee_share(atr,short,spread=0.0):
+    """Share of the planned loss that goes to fees (atr as a share of the price)."""
+    cost=2*(FEE+SLIP)+spread
+    return cost/(cost+(SHORT_STOP if short else TREND_STOP)*atr)
 def shock(row,atr,short):
     """Did this closed candle move violently against the position?"""
     return (row[1]-row[4] if short else row[4]-row[1])<-SHOCK*atr

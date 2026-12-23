@@ -60,13 +60,13 @@ function render(){
  set('status',fmtStatus[s.status]||s.status);countTo(s.total);const gain=s.total-s.start;set('change',signed(gain)+' / '+pct(gain/s.start));$('change').className='gain '+statusClass(gain);set('initial','Initial : '+money(s.start));set('benchName',s.bench_name);set('vsAtlas',pct(gain/s.start));set('vsBtc',s.bench?pct(s.bench/s.start-1):'—');
  set('cash',money(s.cash));set('invested',money(s.total-s.cash));set('fees',money(s.fees));set('heartbeat','Dernier cycle : '+stamp(s.heartbeat));set('catalog',s.markets.length);set('analyzed',s.stats.analyzed+(s.stats.analyzed>1?' actifs analysés':' actif analysé'));set('realized',money(s.stats.net));set('winrate',s.stats.closed?s.stats.closed+' clôtures · '+pct(s.stats.wins/s.stats.closed)+' gagnantes':'Aucune position clôturée');set('cycle',s.scan_at?'Analyse à '+stamp(s.scan_at).slice(-8):'En attente');set('posCount',s.positions.length);
  if(put($('positions'),s.positions.length?s.positions.map(positionCard).join(''):empty(s.guard&&s.market_up===false?s.shorts?'Aucune position ouverte. Le marché global baisse : Atlas cherche des paris à la baisse.':'Aucune position ouverte. Le marché global baisse : Atlas reste à l’écart. Réglable dans Réglages.':'Aucune position ouverte. Atlas attend une tendance.')))$('positions').querySelectorAll('[data-pair]').forEach(b=>b.onclick=()=>{go('markets');choose(b.dataset.pair)});
- document.querySelectorAll('[data-control]').forEach(b=>b.disabled=!(b.dataset.control==='resume'?['pause','stop'].includes(s.status):b.dataset.control==='pause'?s.status==='run':['run','pause'].includes(s.status)));
+ document.querySelectorAll('[data-control]').forEach(b=>b.disabled=b.dataset.control!=='restart'&&!(b.dataset.control==='resume'?['pause','stop'].includes(s.status):b.dataset.control==='pause'?s.status==='run':['run','pause'].includes(s.status)));
  set('scanTotal',s.scanned);set('brainState',stale?'Données en attente':fmtStatus[s.status]);set('brainText',s.scan_at?'Dernière analyse : '+stamp(s.scan_at)+'. '+(s.scan_error?s.scan_error+'. ':'')+'Les marchés sont étudiés progressivement, par rotation. Le score ML et la validation ne suffisent jamais sans les filtres de risque.':'Premier scan en attente. Aucun signal n’est inventé.');
  set('sourceState',s.demo?'Synthétiques':stale?'Indisponibles':'Kraken public');
  set('serverInfo','Cycle cible : '+s.interval+' secondes · dernière cotation '+stamp(s.heartbeat)+' · '+(s.demo?'Base de démonstration isolée':'Base de simulation Kraken'));
  set('orderCount',s.orders.length);if(put($('orders'),s.orders.length?s.orders.map(orderCard).join(''):empty('Aucun ordre en attente.')))$('orders').querySelectorAll('[data-cancel]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await api('/api/cancel-order',{symbol:b.dataset.cancel});await refresh()}catch(e){alert(e.message)}});
  set('fear',s.fear==null?(s.demo?'Coupé en démo':'En attente'):s.fear+' sur 100'+(s.fear<=25?' · peur':s.fear>=75?' · avidité':''));set('coinState',s.demo?'Coupées en démo':s.coins?s.coins+' projets':(s.source_error||'En attente'));
- set('maxPositions',s.max_positions);set('maxExposure',pct(s.max_exposure).replace(',00',''));set('positionCap',pct(s.position_cap).replace(',00',''));$('memes').checked=s.memes;$('guard').checked=s.guard;$('shorts').checked=s.shorts;set('guardText',(s.market_up===null?'Tendance du Bitcoin en cours de calcul.':s.market_up?'Le Bitcoin est au-dessus de sa moyenne de 100 jours : achats autorisés.':'Le Bitcoin est sous sa moyenne de 100 jours : '+(s.guard?'achats suspendus'+(s.shorts?', Atlas cherche des baisses.':'.'):'achats autorisés quand même, à tes risques.')));renderWorld(s.news);
+ set('maxPositions',s.max_positions);set('maxExposure',pct(s.max_exposure).replace(',00',''));set('positionCap',pct(s.position_cap).replace(',00',''));$('memes').checked=s.memes;$('guard').checked=s.guard;$('shorts').checked=s.shorts;set('guardText',(s.market_up===null?'Tendance du Bitcoin en cours de calcul.':s.market_up?'Le Bitcoin est au-dessus de sa moyenne de 100 jours : achats autorisés.':'Le Bitcoin est sous sa moyenne de 100 jours : '+(s.guard?'achats suspendus'+(s.shorts?', Atlas cherche des baisses.':'.'):'achats autorisés quand même, à tes risques.')));renderWorld(s.news);set('feeShare',pct(s.fee_share).replace(',00','')+' de la perte prévue au maximum');renderAnalyst(s.analyst,s.demo);
  document.body.classList.toggle('live',!stale&&s.status==='run');
  set('eventCount',s.stats.events+' événements');if(current==='home')drawEquity();if(current==='markets')renderMarkets();
 }
@@ -79,6 +79,7 @@ async function refresh(){
 }
 document.querySelectorAll('[data-control]').forEach(b=>b.onclick=async()=>{
  if(b.dataset.control==='stop'&&!confirm('Liquider les positions fictives au prochain cours valide puis arrêter les entrées ?'))return;
+ if(b.dataset.control==='restart'&&!confirm('Remettre Atlas à 1 000 $ fictifs et repartir de zéro ?'))return;
  b.disabled=true;
  try{await api('/api/control',{action:b.dataset.control});await refresh()}catch(e){alert(e.message);render()}
 });
@@ -131,7 +132,7 @@ function newsHtml(n){
  if(!n)return '';
  return '<div class="model news"><strong>Actualité</strong><p>'+esc(n.text)+'</p>'+n.titles.map(headline).join('')+'</div>';
 }
-function headline(t){const inner=esc(t.title)+'<small>'+esc(t.source)+' · '+esc(stamp(t.t).slice(0,11))+'</small>';return /^https:\/\//.test(t.link)?'<a class="headline" target="_blank" rel="noopener noreferrer" href="'+esc(t.link)+'">'+inner+'</a>':'<div class="headline">'+inner+'</div>'}
+function headline(t){const inner=esc(t.resume||t.title)+'<small>'+(t.resume?esc(t.title)+'<br>':'')+esc(t.source)+' · '+esc(stamp(t.t).slice(0,11))+'</small>';return /^https:\/\//.test(t.link)?'<a class="headline" target="_blank" rel="noopener noreferrer" href="'+esc(t.link)+'">'+inner+'</a>':'<div class="headline">'+inner+'</div>'}
 function showPrefs(m){
  for(const id of ['favorite','ban'])$(id).disabled=false;
  set('favorite',m.favorite?'★ Favori':'☆ Favori');set('ban',m.listed?'Retirer de la liste noire':'Ne jamais acheter');
@@ -250,7 +251,7 @@ async function loadStats(){
  for(const [id,t] of [['bestTrade',d.best],['worstTrade',d.worst]])if(put($(id),tradeCard(t)))attachEvents($(id));
  put($('statMarkets'),bars(d.markets));put($('statModes'),bars(d.modes));put($('statOrders'),bars(d.orders.map(o=>o.name==='—'?{...o,name:'Avant la version 5'}:o)));
  put($('lessons'),d.lessons.length?d.lessons.map(l=>'<div class="headline"><div class="topline"><b>'+esc(l.name)+' · '+l.count+' fois</b><b class="neg">'+esc(signed(l.net))+'</b></div><small>'+esc(l.rule)+'</small></div>').join(''):empty('Aucune erreur repérée pour le moment.'));
- const r=d.replay;set('replay',r.markets?'Sur les '+Math.round(r.days)+' derniers jours et '+r.markets+' marchés, les achats auraient fait '+(r.count?r.count+' trades : '+pct(r.average)+' en moyenne par trade après frais, '+pct(r.win_rate)+' de gagnants':'aucun trade')+'. Sans la règle « rester à l’écart quand le marché baisse » : '+r.all_count+' trades, '+(r.all_count?pct(r.all_average):'—')+' en moyenne. Paris à la baisse : '+(r.short_count?r.short_count+' trades, '+pct(r.short_average)+' en moyenne, '+pct(r.short_win)+' de gagnants':'aucun trade')+'. Garder ces marchés sans rien faire : '+pct(r.hold)+' en moyenne. Le passé ne garantit rien.':'Le calcul se fait au fil des analyses.');put($('statStrategies'),bars(d.strategies));
+ renderPast(d);const r=d.replay;set('replay',r.markets?'Sur les '+Math.round(r.days)+' derniers jours et '+r.markets+' marchés, les achats auraient fait '+(r.count?r.count+' trades : '+pct(r.average)+' en moyenne par trade après frais, '+pct(r.win_rate)+' de gagnants':'aucun trade')+'. Sans la règle « rester à l’écart quand le marché baisse » : '+r.all_count+' trades, '+(r.all_count?pct(r.all_average):'—')+' en moyenne. Paris à la baisse : '+(r.short_count?r.short_count+' trades, '+pct(r.short_average)+' en moyenne, '+pct(r.short_win)+' de gagnants':'aucun trade')+'. Garder ces marchés sans rien faire : '+pct(r.hold)+' en moyenne. Le passé ne garantit rien.':'Le calcul se fait au fil des analyses.');put($('statStrategies'),bars(d.strategies));
  if(current==='stats'){const c=$('versusChart');first?grow(c,state.stats.curve):drawCurve(c,state.stats.curve)}
  }catch(e){set('statCount',e.message)}
 }
@@ -265,6 +266,20 @@ function renderWorld(n){
  set('newsAt',n.at?'Mis à jour à '+stamp(n.at).slice(-8,-3):'En attente');
  set('newsText',n.level==='Extrême'?'Nouveaux ordres suspendus, sauf l’achat d’or.':n.level==='Tendu'?'Compte comme un point de prudence avant tout achat, sauf l’or.':n.level==='Normal'?'Pas de restriction liée au contexte mondial.'+(n.learned?'':' Atlas apprend encore le niveau habituel (2 jours).'):'Atlas attend assez de titres pour juger.');
  put($('countries'),(n.countries||[]).map(c=>'<span class="chip '+(c.tension>=.5?'hot':c.tension>=.25?'mild':'')+'" title="'+esc(c.title)+'">'+esc(c.name)+' <b>'+c.count+'</b></span>').join(''));
+}
+function renderAnalyst(a,demo){
+ set('aiState',demo?'Coupé en démo':!a.on?'Pas activé':a.error?'Problème':a.at?'Actif':'Démarrage');$('aiState').className=a.on?a.error?'neg':'pos':'';
+ set('aiText',demo?'L’analyste ne lit pas l’actualité en démonstration.':!a.on?'Atlas lit encore l’actu par mots-clés. Pour activer l’IA, ajoute la variable ANTHROPIC_API_KEY sur Railway.':a.error?a.error+' En attendant, Atlas lit l’actu par mots-clés.':a.read+' articles lus aujourd’hui.'+(a.known_price?' Coût estimé ce mois-ci : '+a.month_usd.toFixed(2).replace('.',',')+' $.':'')+' Il donne aussi son avis avant chaque ordre, et peut le bloquer.');
+}
+function renderPast(d){
+ const p=d.past;set('pastWhen',p?'Fait le '+stamp(p.at).slice(0,5):d.past_step?'En cours':'En attente');$('pastChart').hidden=!p;
+ if(!p){set('pastText',d.past_step?'Atlas télécharge deux ans de prix et rejoue tous ses trades : '+d.past_step+'.':'Le test démarre tout seul après la mise en route.');return}
+ const v=p.variants,m=v[0],n=v=>v===null?'—':signed(v);
+ set('pastText','Atlas rejoué sur '+Math.round(p.days/365)+' ans et '+p.markets+' marchés, avec ses vrais ordres, ses stops, ses 6 positions au maximum et ses frais : '+n(m.net)+' pour 1 000 $ au départ, '+m.count+' trades, '+(m.win===null?'—':pct(m.win))+' de gagnants, plus forte baisse '+pct(m.drawdown)+'.');
+ const all=new Map(p.curve.map(c=>[c[0],[c[0],c[1],NaN]]));p.bench.forEach(c=>{const o=all.get(c[0]);o?o[2]=c[1]:all.set(c[0],[c[0],NaN,c[1]])});drawCurve($('pastChart'),[...all.values()].sort((a,b)=>a[0]-b[0]));
+ const max=Math.max(...v.map(r=>Math.abs(r.net)),.01);
+ put($('pastVariants'),v.map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.count+' trades · '+n(r.average)+' par trade</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+' w'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'"><i></i></div></div>').join(''));
+ set('pastNote','En vert Atlas, en bleu le Bitcoin gardé sans rien faire. Prix : Coinbase, par heure. L’actualité, les fiches et les carnets d’ordres du passé ne sont pas rejoués, et les marchés sont ceux d’aujourd’hui, ce qui embellit un peu le résultat.');
 }
 async function loadNews(){
  lastNews=Date.now();

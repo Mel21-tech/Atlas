@@ -10,6 +10,8 @@ import engine as E
 import news as N
 import push as P
 import dossier as D
+import analyst as A
+import subprocess,sys
 from market import Kraken, Demo, validate, label
 
 BASE=Path(__file__).resolve().parent
@@ -57,6 +59,17 @@ class Store:
                 self.db.execute("INSERT OR REPLACE INTO charts VALUES(?,?,?)",(sym,frame,dumps(b)))
             if s["heartbeat"]: 
                 self.db.execute("INSERT OR REPLACE INTO equity VALUES(?,?,?)",(int(s["heartbeat"]//60)*60,E.equity(s),s.get("bench")))
+    def restart(self):
+        """Back to the starting capital. The old journal is kept in archive tables."""
+        with self.lock,self.db:
+            tag=int(time.time());old=self.state()
+            for name in ("events","equity"):
+                self.db.execute(f"CREATE TABLE {name}_{tag} AS SELECT * FROM {name}");self.db.execute(f"DELETE FROM {name}")
+            self.db.execute("INSERT OR REPLACE INTO kv VALUES(?,?)",(f"state_{tag}",dumps(old)))
+            s=E.fresh()
+            for k in ("catalog","scanned","scan_at","heartbeat","cycle"): s[k]=old.get(k,0)
+            self.db.execute("INSERT OR REPLACE INTO state VALUES(1,?)",(dumps(s),))
+            self.db.execute("INSERT INTO events(data) VALUES(?)",(dumps(E.event("SYSTÈME","—",time.time(),"Nouveau départ avec 1 000 $ fictifs")),))
     def history(self,limit=100,offset=0,before=None):
         with self.lock:
             rows=self.db.execute("SELECT id,data FROM events WHERE id < ? ORDER BY id DESC LIMIT ? OFFSET ?",(before or 9223372036854775807,limit,offset)).fetchall()
@@ -170,6 +183,7 @@ class Service:
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
         self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True),**store.get("prefs",{}))
+        self.analyst=A.Analyst(store,"" if demo else None);self.past=None;self.past_step="";self.data=None
         self.sources=D.Sources(store);self.seen={};self.health={};self.replays=store.get("replays51",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
         if not self.vapid: self.vapid=P.new_key();store.put("vapid",self.vapid)
@@ -232,7 +246,15 @@ class Service:
         for key,name,url,kind in N.FEEDS:
             try:fresh+=N.parse(N.download(url),name,kind,now)
             except Exception as e:errors[name]=str(e)[:100]
+        known={i["id"]:i for i in self.items}
+        fresh=[N.apply(i,known[i["id"]]["ai"]) if "ai" in known.get(i["id"],{}) else i for i in fresh]
         self.store.add_news(fresh,now);items=self.store.news()
+        read=self.analyst.read(items,now)
+        if read:
+            self.store.add_news([N.apply(i,read[i["id"]]) for i in items if i["id"] in read],now);items=self.store.news()
+        # The analyst and the word list do not score tension alike: relearn the usual level.
+        mode="ia" if any("ai" in i for i in items) else "mots"
+        if self.store.get("tension_mode","mots")!=mode:self.store.put("tension_mode",mode);self.store.put("tension",[])
         past=self.store.get("tension",[]);world=N.climate(items,past,now)
         if world["level"]!="Inconnu" and (not past or now-past[-1][0]>=3600):
             past=[p for p in past if now-p[0]<=14*N.DAY]+[[now,world["tension"]]];self.store.put("tension",past)
@@ -342,8 +364,8 @@ class Service:
             if not self.demo and meta:
                 n=self.verdict(sym,now)
                 if not n["known"]:add("Actualité","prudence","Actualités indisponibles.")
-                elif not short and n["own_block"]:add("Actualité","bloque","Nouvelle très négative sur cet actif : « "+n["titles"][0]["title"][:90]+" ».")
-                elif short and n["score"]>=2.5 and len(n["titles"])>=2:add("Actualité","bloque","Nouvelles très positives sur cet actif : « "+n["titles"][0]["title"][:90]+" ».")
+                elif not short and n["own_block"]:add("Actualité","bloque","Nouvelle très négative sur cet actif : « "+(n["titles"][0].get("resume") or n["titles"][0]["title"])[:160].rstrip(".")+" ».")
+                elif short and n["score"]>=2.5 and len(n["titles"])>=2:add("Actualité","bloque","Nouvelles très positives sur cet actif : « "+(n["titles"][0].get("resume") or n["titles"][0]["title"])[:160].rstrip(".")+" ».")
                 else:add("Actualité","ok","Rien de grave sur cet actif, ton "+n["tone"]+".")
                 if n["known"]:
                     if n["level"]=="Extrême" and not short and meta["category"]!="Or":add("Géopolitique","bloque","Tension mondiale extrême.")
@@ -369,11 +391,22 @@ class Service:
         if sym not in self.trend_markets():return "marché trop peu échangé"
         if side==E.SHORT and not self.prefs["shorts"]:return "paris à la baisse désactivés"
         if side==E.SHORT and not self.cat[sym]["shortable"]:return "Kraken ne permet pas de parier à la baisse sur ce marché"
-    def decide(self,s,sym,q,a,n,book,now,events):
+    def brief(self,sym,side,a,now):
+        """Everything known about one trade, in plain text, for the analyst."""
+        m=self.cat[sym];f=a["features"];n=self.verdict(sym,now);p=self.sources.project(m["base"],f["price"]);w=self.world
+        lines=[f"Date : {datetime.fromtimestamp(now,PARIS):%d/%m/%Y %H:%M} (Paris)",f"Actif : {m['label']} ({m['base']}), {m['category']}","Sens : "+("pari à la baisse" if side==E.SHORT else "achat")+", tenu de quelques heures à quelques jours",
+            f"Prix : {f['price']:.6g}, moyenne 50 jours {f.get('sma50d',0):.6g}, RSI {f['rsi']:.0f}, volume {f['volume_ratio']:.1f} fois la normale, mouvement moyen {f['atr']/f['price']*100:.1f} % par bougie de 4 h",
+            "Bitcoin au-dessus de sa moyenne sur 100 jours : "+{True:"oui",False:"non",None:"inconnu"}[self.market_up(now)],f"Peur et avidité : {self.sources.fear.get('value','inconnu')} sur 100",f"Tension mondiale : {w['level']}"]
+        if isinstance(p,dict):
+            d=p.get("detail") or {};lines.append(f"Projet : {p['name']}, capitalisation {D.compact(p['market_cap'])}, catégories {', '.join(d.get('categories') or []) or 'inconnues'}. {d.get('text','')}")
+        lines.append("Articles sur cet actif, 24 h :");lines+=["- "+t["title"]+(" ("+t["resume"]+")" if t.get("resume") else "") for t in n["titles"]] or ["- aucun"]
+        big=sorted((i for i in self.items if now-i["t"]<=86400 and "ai" in i),key=lambda i:max(abs(i["ai"]["crypto"]),i["ai"]["tension"]),reverse=True)[:12]
+        return "\n".join(lines+["Actualités les plus marquantes, 24 h :"]+["- "+i["ai"]["resume"] for i in big])
+    def decide(self,s,sym,q,a,n,book,now,events,opinion=None):
         """Complete the file, then choose an order type. No complete file, no order."""
         side=a["choice"] or a["setup"];short=side==E.SHORT;meta=self.cat[sym]
         lost=max((c["time"] for c in self.store.closed() if c["symbol"]==sym and c["net"]<0),default=0)
-        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo)
+        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion)
         a["dossier"]=d
         if now-a["bar"]-a["frame"]*60>E.MAX_DELAY:a["decision"]="REFUS · Trop tard : la bougie est close depuis plus de 45 min";return
         if not d["ready"]:a["decision"]="PAS D'ORDRE · "+d["why"];return
@@ -422,13 +455,16 @@ class Service:
         if frame==E.TREND_FRAME and len(rows)>=300 and now-self.replays.get(sym,{}).get("at",0)>20*3600 and sym in self.trend_markets() and self.market_up(now) is not None:
             r=dict(trades=E.replay(rows,"long",self.market_up),all=E.replay(rows),short=E.replay(rows,"short",lambda t:self.market_up(t) is False) if self.cat[sym]["shortable"] else [],hold=rows[-1][4]/rows[-420][4]-1 if len(rows)>420 else 0.0);self.replays[sym]=dict(r,at=now,days=(len(rows)-300)/6);self.store.put("replays51",self.replays)
         # Network research happens before taking the lock.
-        book=None;veto=None;side=a["choice"] or a.get("setup")
+        book=None;veto=None;opinion=None;side=a["choice"] or a.get("setup")
         if frame==E.TREND_FRAME and side:
             with self.lock:veto=self.basic_veto(sym,side)
             if not veto:
                 try:book=self.feed.depth(sym)
                 except Exception as e:print("Carnet : "+str(e)[:120],flush=True)
                 if not self.demo:self.sources.project(self.cat[sym]["base"],a["features"]["price"])
+                if self.analyst.on:
+                    with self.lock:facts=self.brief(sym,side,a,now)
+                    opinion=self.analyst.opinion((sym,side,a["bar"]),facts) or dict(avis="prudence",raison="Analyste IA injoignable. "+self.analyst.error)
                 now=time.time()
         with self.lock:
             s=self.store.state();s.setdefault("orders",{});s["scan_at"]=now;s["scanned"]+=1;s["scan_error"]=""
@@ -451,7 +487,7 @@ class Service:
             elif not side:a["decision"]="Pas d'occasion"
             elif veto:a["decision"]="REFUS · "+veto
             elif not fresh:a["decision"]="REFUS · flux incomplet ou périmé"
-            else:self.decide(s,sym,q,a,n,book,now,events)
+            else:self.decide(s,sym,q,a,n,book,now,events,opinion)
             self.store.save(s,events,(sym,frame,a),(sym,frame,rows))
     def quote_loop(self):
         while self.running:
@@ -491,12 +527,41 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
-            return dict(version="5.1",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            return dict(version="5.2",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
-                        orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,
+                        orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,analyst=self.analyst.state(),fee_share=E.FEE_SHARE,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])
+    def backtest_job(self):
+        with self.lock:
+            ok=sorted((k for k in self.cat if k in self.quotes and not self.cat[k]["pegged"]),key=lambda k:-self.quotes[k]["volume"])[:E.TREND_MARKETS]
+            return [dict(symbol=k,base=self.cat[k]["base"],name=label(self.cat[k]["base"]),price=(q:=self.quotes[k])["last"],spread=(q["ask"]-q["bid"])/q["bid"],volume=q["volume"],shortable=self.cat[k]["shortable"]) for k in ok]
+    def backtest_loop(self):
+        """Real test on two years of prices, weekly, in a separate low-priority process."""
+        out=Path(self.data)/"backtest-52.json"
+        try:self.past=json.loads(out.read_text())
+        except (OSError,ValueError):pass
+        while self.running:
+            wait=600
+            try:
+                if self.quotes and time.time()-(self.past or {}).get("at",0)>7*86400:
+                    job=Path(self.data)/"backtest-job.json";job.write_text(dumps(dict(cache=str(Path(self.data)/"prices.sqlite"),days=730,markets=self.backtest_job())))
+                    p=subprocess.Popen([sys.executable,str(BASE/"backtest.py"),str(job),str(out)],preexec_fn=lambda:os.nice(10));limit=time.time()+3*3600;self.past_step="démarrage"
+                    while p.poll() is None:
+                        if time.time()>limit or not self.running:p.kill();p.wait();break
+                        time.sleep(5)
+                        try:self.past_step=Path(str(out)+".step").read_text()
+                        except OSError:pass
+                    self.past_step=""
+                    if p.returncode==0:self.past=json.loads(out.read_text())
+                    else:self.past_step="échec, nouvel essai dans une heure";wait=3600
+                elif not self.quotes:wait=20
+            except Exception as e:print("Test sur le passé : "+str(e)[:160],flush=True);wait=3600
+            time.sleep(wait)
+    def restart(self):
+        with self.lock:self.store.restart();self.health={};self.stats_cache=(0,None)
     def control(self,action):
+        if action=="restart":return self.restart()
         with self.lock:
             s=self.store.state();old=s["status"]
             transitions={"pause":({"run"},"pause"),"resume":({"pause","stop"},"run"),"stop":({"run","pause"},"closing")}
@@ -512,10 +577,11 @@ class Service:
             sh=[v for x in r for v in x["short"]]
             out["replay"]=dict(short_count=len(sh),short_average=sum(sh)/len(sh) if sh else None,short_win=sum(v>0 for v in sh)/len(sh) if sh else None,all_count=len(al),all_average=sum(al)/len(al) if al else None,markets=len(r),count=len(tr),average=sum(tr)/len(tr) if tr else None,win_rate=sum(v>0 for v in tr)/len(tr) if tr else None,
                 hold=sum(x["hold"] for x in r)/len(r) if r else None,days=sum(x["days"] for x in r)/len(r) if r else None)
+            out["past"]=self.past;out["past_step"]=self.past_step
             return dict(out,total=E.equity(s),start=E.START,bench=s.get("bench"),fees=s["fees"],open=len(s["positions"]))
     def headlines(self):
         with self.lock:return dict(world=self.world,at=self.news_at,errors=self.news_errors,sources=[f[1] for f in N.FEEDS],
-            items=[dict((k,i[k]) for k in ("title","source","t","link","kind","tension","mood")) for i in self.items[:60]])
+            items=[dict((k,i[k]) for k in ("title","source","t","link","kind","tension","mood")) | dict(resume=(i.get("ai") or {}).get("resume","")) for i in self.items[:60]])
     def healthy(self):
         beat=self.store.state()["heartbeat"];now=time.time()
         return now-max(beat,self.started)<DOWN_AFTER
@@ -647,13 +713,13 @@ def main():
     path=Path(args.data);path.mkdir(parents=True,exist_ok=True)
     # New file: the 2.0 portfolio in euros stays untouched next to it.
     store=Store(path/("demo-usd.sqlite" if demo else "atlas-usd.sqlite"))
-    svc=Service(store,Demo() if demo else Kraken(),demo,max(10,args.interval))
+    svc=Service(store,Demo() if demo else Kraken(),demo,max(10,args.interval));svc.data=str(path)
     server=ThreadingHTTPServer((args.host,args.port),make_handler(svc,password))
     threading.Thread(target=svc.quote_loop,daemon=True).start()
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
-    if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop)]
-    print(f"Atlas 5.1 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop,svc.backtest_loop)]
+    print(f"Atlas 5.2 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

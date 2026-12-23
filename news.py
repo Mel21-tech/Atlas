@@ -1,4 +1,5 @@
-"""Headlines for ATLAS: public RSS feeds, a transparent word-list score, no AI service.
+"""Headlines for ATLAS: public RSS feeds and a transparent word-list score, replaced by
+the AI analyst's reading (analyst.py) for each article it has read.
 
 The news can only make Atlas more careful (smaller size or no entry). It never
 creates a signal and never increases a position.
@@ -78,7 +79,8 @@ def parse(raw,source,kind,now):
         try: t=parsedate_to_datetime(item.findtext("pubDate") or "").timestamp()
         except (TypeError,ValueError,IndexError): continue
         if not title or t>now+3600 or now-t>KEEP: continue
-        out.append(dict(id=hashlib.sha256((source+title).encode()).hexdigest()[:24],t=min(t,now),source=source,kind=kind,title=title,
+        text=" ".join(html.unescape(re.sub(r"<[^>]*>"," ",html.unescape(item.findtext("description") or ""))).split())[:500]
+        out.append(dict(text=text,id=hashlib.sha256((source+title).encode()).hexdigest()[:24],t=min(t,now),source=source,kind=kind,title=title,
             link=link if link.startswith("https://") else "",tension=tension_of(title),mood=mood_of(title),
             countries=[c for c,rx in COUNTRY_RX.items() if rx.search(title)]))
     return out
@@ -86,6 +88,14 @@ def download(url):
     req=urllib.request.Request(url,headers={"User-Agent":"ATLAS-paper/3.0 (personal headline reader)","Accept":"application/rss+xml, application/xml, text/xml"})
     with urllib.request.urlopen(req,timeout=15) as r: return r.read(4_000_001)
 
+def apply(item,ai):
+    """The analyst's understanding replaces the word list for this article."""
+    item["ai"]=ai;item["tension"]=float(ai["tension"]);item["mood"]=round(ai["crypto"]*.9,2);return item
+def mood_on(i,base):
+    a=i.get("ai");return a["assets"].get(base,0)*.9 if a else i["mood"]
+def grave(i,base):
+    """Did something serious happen to this very asset?"""
+    a=i.get("ai");return a["assets"].get(base,0)<=-3 if a else base not in THIRD_PARTY and bool(CRITICAL_RX.search(i["title"]))
 def _mean(items,value,now,half=8*3600):
     ws=[.5**((now-i["t"])/half) for i in items]
     return sum(w*value(i) for w,i in zip(ws,items))/sum(ws) if items else 0.0
@@ -108,6 +118,8 @@ def climate(items,history,now):
         mood=round(_mean(crypto,lambda i:i["mood"],now),2) if len(crypto)>=4 else None,count=len(recent),countries=countries[:8])
 
 def about(items,base,category):
+    return [i for i in items if "ai" in i and base in i["ai"]["assets"]]+by_words([i for i in items if "ai" not in i],base,category)
+def by_words(items,base,category):
     if category=="Devise":
         zones=ZONES.get(base,())
         return [i for i in items if i["kind"]!="crypto" and any(z in i["countries"] for z in zones)]
@@ -121,9 +133,9 @@ def assess(items,world,base,category,now):
     """Verdict for one asset: block, size factor and the headlines that explain it."""
     mine=sorted((i for i in about(items,base,category) if now-i["t"]<=DAY),key=lambda i:i["t"],reverse=True)
     # "Bitcoin wallet provider breached" concerns a company, not Bitcoin itself.
-    if base in THIRD_PARTY: mine=[i for i in mine if not CRITICAL_RX.search(i["title"])]
-    score=sum(i["mood"]*.5**((now-i["t"])/(8*3600)) for i in mine)
-    critical=[i for i in mine if CRITICAL_RX.search(i["title"])] if category!="Devise" else []
+    if base in THIRD_PARTY: mine=[i for i in mine if "ai" in i or not CRITICAL_RX.search(i["title"])]
+    score=sum(mood_on(i,base)*.5**((now-i["t"])/(8*3600)) for i in mine)
+    critical=[i for i in mine if grave(i,base)] if category!="Devise" else []
     factor,block,reasons,own=1.0,False,[],False
     if critical: block=True;reasons.append("alerte grave sur cet actif")
     elif score<=-2.5 and len(mine)>=2: block=True;reasons.append("actualité très négative sur cet actif")
@@ -141,4 +153,4 @@ def assess(items,world,base,category,now):
     known=world["count"]>0
     text=("Actualité "+tone+(" : "+", ".join(reasons) if reasons else "")+".") if known else "Actualités indisponibles : non prises en compte."
     return dict(own_block=own and known,hot=[c["name"] for c in world["countries"][:3]],known=known,block=block and known,factor=factor if known else 1.0,score=round(score,2),tone=tone if known else "inconnue",level=world["level"],text=text,
-        titles=[dict(title=i["title"],source=i["source"],t=i["t"],link=i["link"]) for i in (critical+[m for m in mine if m not in critical])[:3]])
+        titles=[dict(title=i["title"],source=i["source"],t=i["t"],link=i["link"],resume=(i.get("ai") or {}).get("resume","")) for i in (critical+[m for m in mine if m not in critical])[:3]])
