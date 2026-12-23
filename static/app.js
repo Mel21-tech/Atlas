@@ -39,10 +39,10 @@ function entry(e){
 }
 function attachEvents(el){el.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>openEvent(b.dataset.event))}
 function positionCard(p){
- return '<button class="entry" data-pair="'+esc(p.symbol)+'"><div class="topline"><b>'+(p.analysis.test?'<span class="tag">TEST</span> ':'')+esc(p.label)+'</b><b class="'+statusClass(p.net)+'">'+esc(money(p.net))+'</b></div><div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span></div><div class="rowmeta"><span>SL '+esc(price(p.stop))+'</span><span>TP '+esc(price(p.take))+'</span></div>'+track(p)+'<p>'+esc(p.analysis.choice)+' · '+esc(p.analysis.style)+'</p></button>';
+ return '<button class="entry" data-pair="'+esc(p.symbol)+'"><div class="topline"><b>'+(p.analysis.test?'<span class="tag">TEST</span> ':'')+esc(p.label)+'</b><b class="'+statusClass(p.net)+'">'+esc(money(p.net))+'</b></div><div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span></div><div class="rowmeta"><span>SL '+esc(price(p.stop))+'</span><span>'+(p.take?'TP '+esc(price(p.take)):'Suit la hausse')+'</span></div>'+track(p)+'<p>'+esc(p.analysis.choice)+' · '+esc(p.analysis.style)+'</p></button>';
 }
 // Where the price stands between the stop and the target.
-function track(p){const v=Math.round(Math.max(0,Math.min(1,(p.mark-p.stop)/(p.take-p.stop)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}
+function track(p){const v=Math.round(Math.max(0,Math.min(1,(p.mark-p.stop)/((p.take||Math.max(p.high,p.entry+p.risk))-p.stop)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}
 let shown=null,counting=0;
 function countTo(v){
  const el=$('total');if(shown===null||calm.matches||Math.abs(v-shown)<.005){shown=v;el.textContent=money(v);return}
@@ -63,7 +63,7 @@ function render(){
  set('scanTotal',s.scanned);set('brainState',stale?'Données en attente':fmtStatus[s.status]);set('brainText',s.scan_at?'Dernière analyse : '+stamp(s.scan_at)+'. '+(s.scan_error?s.scan_error+'. ':'')+'Les marchés sont étudiés progressivement, par rotation. Le score ML et la validation ne suffisent jamais sans les filtres de risque.':'Premier scan en attente. Aucun signal n’est inventé.');
  set('sourceState',s.demo?'Synthétiques':stale?'Indisponibles':'Kraken public');
  set('serverInfo','Cycle cible : '+s.interval+' secondes · dernière cotation '+stamp(s.heartbeat)+' · '+(s.demo?'Base de démonstration isolée':'Base de simulation Kraken'));
- set('maxPositions',s.max_positions);set('maxExposure',pct(s.max_exposure).replace(',00',''));set('positionCap',pct(s.position_cap).replace(',00',''));$('memes').checked=s.memes;$('trial').checked=s.trial;renderWorld(s.news);
+ set('maxPositions',s.max_positions);set('maxExposure',pct(s.max_exposure).replace(',00',''));set('positionCap',pct(s.position_cap).replace(',00',''));$('memes').checked=s.memes;renderWorld(s.news);
  document.body.classList.toggle('live',!stale&&s.status==='run');
  set('eventCount',s.stats.events+' événements');if(current==='home')drawEquity();if(current==='markets')renderMarkets();
 }
@@ -124,7 +124,6 @@ function showPrefs(m){
 }
 async function pref(body){try{await api('/api/prefs',body);await refresh();if(selected)loadChart(true)}catch(e){alert(e.message)}}
 $('memes').onchange=()=>pref({memes:$('memes').checked});
-$('trial').onchange=()=>pref({trial:$('trial').checked});
 function analysisHtml(a){
  if(!a)return empty('Aucune analyse disponible sur cet intervalle.');
  const f=a.features,lines=[['Régime',f.regime],['RSI',price(f.rsi)],['ATR',price(f.atr)],['SMA 10',price(f.sma10)],['SMA 30',price(f.sma30)],['Volume moyen',price(f.volume_ratio)+'×'],['Support',price(f.support)],['Résistance',price(f.resistance)],['Structure',f.pattern],['Bougie',f.candle],['MACD',price(f.macd)],['Signal MACD',price(f.macd_signal)],['Bollinger haut',price(f.band_upper)],['Bollinger bas',price(f.band_lower)],['FVG (contexte)',f.fvg]];
@@ -154,7 +153,7 @@ $('filterReset').onclick=()=>{$('histDate').value='';$('histSymbol').value='';$(
 async function openEvent(id){
  try{const e=await api('/api/event?id='+encodeURIComponent(id));
  set('tradeTitle',e.type+' · '+(e.name||e.symbol));const a=e.analysis;
- const fields=[['Date',stamp(e.time)],['Prix exécuté simulé',price(e.price)],['Budget',money(e.budget)],['Frais',money(e.fee)],['Résultat net',money(e.net)],['Stop loss',price(e.stop??e.exit_stop)],['Take profit',price(e.take)]];
+ const fields=[['Date',stamp(e.time)],['Prix exécuté simulé',price(e.price)],['Budget',money(e.budget)],['Frais',money(e.fee)],['Résultat net',money(e.net)],['Stop loss',price(e.stop??e.exit_stop)],['Objectif',e.take?price(e.take):'Aucun, le stop suit']];
  $('tradeDetail').innerHTML='<p class="plain">'+esc(e.plain||e.reason)+'</p><div class="facts">'+fields.filter(x=>x[1]!=='—').map(([k,v])=>'<div class="fact"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div>'+(e.review?'<div class="model"><strong>Bilan après clôture</strong><p>'+esc(e.review)+'</p></div>':'')+(a?newsHtml(a.news)+analysisHtml(a):'');
  $('tradeChart').hidden=!a;$('tradeChartNote').hidden=!a;$('tradeDialog').showModal();
  if(a)drawCandles($('tradeChart'),a.chart,a,{entry:e.entry??e.price,stop:e.stop??e.exit_stop,take:e.take},0,a.chart.length);
@@ -231,7 +230,9 @@ async function loadStats(){
  set('versusText',btc===null?'Le prix du Bitcoin arrive au premier cycle.':'Atlas : '+signed(d.total-d.start)+' ('+pct(me)+'). '+state.bench_name+' seul : '+signed(d.bench-d.start)+' ('+pct(btc)+').'+(d.count<30?' Encore trop peu de ventes pour conclure.':''));
  put($('statFacts'),[['Trades gagnants',d.win_rate===null?'—':pct(d.win_rate)],['Résultat des ventes',d.count?signed(d.net):'—'],['Gain moyen',d.average_win===null?'—':signed(d.average_win)],['Perte moyenne',d.average_loss===null?'—':signed(d.average_loss)],['Gains ÷ pertes',d.profit_factor===null?'—':d.profit_factor.toFixed(2).replace('.',',')],['Plus forte baisse',pct(d.drawdown)],['Durée moyenne',d.duration===null?'—':lasting(d.duration)],['Frais payés',money(d.fees)]].map(([k,v])=>'<div class="fact"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join(''));
  for(const [id,t] of [['bestTrade',d.best],['worstTrade',d.worst]])if(put($(id),tradeCard(t)))attachEvents($(id));
- put($('statMarkets'),bars(d.markets));put($('statModes'),bars(d.modes));put($('statStrategies'),bars(d.strategies));
+ put($('statMarkets'),bars(d.markets));put($('statModes'),bars(d.modes));
+ put($('lessons'),d.lessons.length?d.lessons.map(l=>'<div class="headline"><div class="topline"><b>'+esc(l.name)+' · '+l.count+' fois</b><b class="neg">'+esc(signed(l.net))+'</b></div><small>'+esc(l.rule)+'</small></div>').join(''):empty('Aucune erreur repérée pour le moment.'));
+ const r=d.replay;set('replay',r.count?'Sur les '+Math.round(r.days)+' derniers jours et '+r.markets+' marchés, ces règles auraient fait '+r.count+' trades : '+pct(r.average)+' en moyenne par trade après frais, '+pct(r.win_rate)+' de gagnants. Garder ces marchés sans rien faire : '+pct(r.hold)+' en moyenne. Le passé ne garantit rien.':'Le calcul se fait au fil des analyses.');put($('statStrategies'),bars(d.strategies));
  if(current==='stats'){const c=$('versusChart');first?grow(c,state.stats.curve):drawCurve(c,state.stats.curve)}
  }catch(e){set('statCount',e.message)}
 }

@@ -10,12 +10,20 @@ MAX_POS=6
 MAX_EXPOSURE=.60  # share of the portfolio invested at the same time
 POS_CAP=MAX_EXPOSURE/MAX_POS  # leaves room for all six positions
 MIN_TRADE=5.0
-# Test mode: fictional trades on a bare signal, to collect real results.
-TRIAL_FRAME=60
-TRIAL_FACTOR=.5
-TRIAL_MARKETS=40   # most traded markets only
-TRIAL_SLOTS=5      # one of the six places stays free for a validated signal
-FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12)}
+# The only traded strategy: long trends on 4 h candles. On real history the 1 h
+# signals earned about 0 % before costs and each round trip costs about 0.85 %,
+# so shorter intervals are observed, never traded. See LISEZ-MOI.md.
+TREND="Suivi de tendance"
+TREND_FRAME=240
+TREND_MARKETS=60     # most traded markets only
+TREND_STOP=3.0       # first stop, in ATR
+TREND_TRAIL=5.0      # then the stop follows the highest price, in ATR
+TREND_VOLUME=1.15
+TREND_MIN_ATR=.006   # a calmer market cannot pay the fees
+MAX_DELAY=45*60      # seconds after the candle closed
+MAX_DRIFT=.5         # ATR above the signal price
+COOLDOWN=5*24*3600   # no new entry on a market after a loss
+FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12),240:("Tendance longue",42)}
 KINDS=("Tendance","Cassure","Retour à la moyenne")
 def mean(v): return statistics.fmean(v)
 def clamp(v,a,b): return min(b,max(a,v))
@@ -98,16 +106,46 @@ def learn(b,frame):
           reason="Validation positive (proxy hors échantillon)" if eligible else "Validation insuffisante ou non rentable"))
     return result
 
+def trend_missing(b,i,f):
+    """What is missing for a trend entry at candle i; an empty list means a signal."""
+    if i<199: return ["il faut au moins 200 bougies d'historique"]
+    out=[]
+    if f["price"]<=mean([r[4] for r in b[i-199:i+1]]): out.append("la tendance de fond n'est pas haussière")
+    if f["price"]<=f["resistance"]: out.append("le prix n'a pas dépassé son plafond récent")
+    if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
+    if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
+    return out
+def replay(b):
+    """Run the trend rules over past candles, costs included. A trade still open
+    at the end is valued at the last close."""
+    trades=[];i=199;n=len(b)
+    while i<n-1:
+        f=features(b,i)
+        if trend_missing(b,i,f): i+=1;continue
+        entry=fee_price(b[i+1][1],"buy");stop=entry-TREND_STOP*f["atr"];high=entry;out=None;j=i+1
+        while j<n:
+            if b[j][3]<=stop: out=min(stop,b[j][1]);break
+            high=max(high,b[j][2]);stop=max(stop,high-TREND_TRAIL*f["atr"]);j+=1
+        if out is None: j=n-1;out=b[j][4]
+        trades.append(fee_price(out,"sell")*(1-FEE)/(entry*(1+FEE))-1);i=j+1
+    return dict(trades=trades,hold=b[-1][4]/b[199][4]-1 if n>200 else 0.0)
+def analyze_trend(b,f,frame,now):
+    missing=trend_missing(b,len(b)-1,f);ok=not missing
+    return dict(frame=frame,style=FRAMES[frame][0],bar=int(b[-1][0]),at=now,features=f,models=[],choice=TREND if ok else None,prob=None,
+        evidence=["Prix au-dessus de sa moyenne sur 200 bougies : tendance de fond haussière.","Plafond des 20 dernières bougies dépassé.",
+            f"Volume {f['volume_ratio']:.2f} fois la moyenne."] if ok else [],
+        cautions=["Un gain passé ne garantit rien ; données fondamentales non disponibles."],
+        explanation="Tendance de fond haussière et plafond dépassé avec du volume." if ok else "Pas d'achat : "+", ".join(missing)+".",chart=b[-120:])
+
 def analyze(b,frame,now):
     f=features(b,len(b)-1)
     if f is None: return None
+    if frame==TREND_FRAME: return analyze_trend(b,f,frame,now)
     models=learn(b,frame)
     candidates=[m for m in models if m["eligible"] and signal(m["kind"],f) and m["prob"]>=.54]
     candidates.sort(key=lambda m:(m["net"],m["prob"]),reverse=True)
     choice=candidates[0] if candidates else None
     evidence=[]; cautions=[]
-    trials=[m for m in models if signal(m["kind"],f)]
-    trial=max(trials,key=lambda m:m["prob"] if m["prob"] is not None else .5)["kind"] if trials else None
     if choice:
         kind=choice["kind"]
         evidence=[f"Régime {f['regime']} ; SMA 10 {f['sma10']:.6g}, SMA 30 {f['sma30']:.6g}.",
@@ -120,7 +158,7 @@ def analyze(b,frame,now):
     if f["regime"]=="Baissier":cautions.append("Contexte baissier.")
     cautions.append("Historique court et frais hypothétiques ; données fondamentales non disponibles.")
     return dict(frame=frame,style=FRAMES[frame][0],bar=int(b[-1][0]),at=now,features=f,models=models,
-        evidence=evidence,cautions=cautions,choice=choice["kind"] if choice else None,prob=choice["prob"] if choice else None,trial=trial,
+        evidence=evidence,cautions=cautions,choice=choice["kind"] if choice else None,prob=choice["prob"] if choice else None,
         explanation=("Signal "+choice["kind"]+" et validation chronologique positive (proxy après coûts).") if choice else
         "Aucune stratégie ne réunit signal, score et validation suffisante. Abstention.",
         chart=b[-120:])
@@ -147,18 +185,19 @@ def manage(s,quotes,now,day):
         q=quotes.get(k)
         if not q: continue
         bid=q["bid"]; p["high"]=max(p["high"],bid)
-        if p["high"]>=p["entry"]+p["risk"]:
+        if not p.get("trail") and p["high"]>=p["entry"]+p["risk"]:
             p["stop"]=max(p["stop"],p["high"]-p["risk"]*1.2)
+        if p.get("trail"): p["stop"]=max(p["stop"],p["high"]-p["trail"])
         reason=None
         if s["status"] in ("locked","closing"): reason="Limite globale / arrêt manuel"
         elif bid<=p["stop"]: reason="Stop suiveur" if p["stop"]>p["initial_stop"] else "Stop loss"
-        elif bid>=p["take"]: reason="Take profit"
-        elif now>=p["expires"]: reason="Durée maximale"
+        elif p["take"] and bid>=p["take"]: reason="Take profit"
+        elif p["expires"] and now>=p["expires"]: reason="Durée maximale"
         if reason:
             px=fee_price(bid,"sell"); gross=p["qty"]*px; fee=gross*FEE; net=gross-fee
             s["cash"]+=net; s["fees"]+=fee; pnl=net-p["budget"]
             events.append(event("VENTE",k,now,reason,price=px,quantity=p["qty"],fee=fee,net=pnl,
-                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],
+                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
             del s["positions"][k]
@@ -176,20 +215,24 @@ def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0,factor=1.0):
     bid,ask=q["bid"],q["ask"]
     if not 0<bid<=ask or (ask-bid)/bid>.005: return None,"Spread trop large"
     px=fee_price(ask,"buy"); f=a["features"]
+    trend=a["choice"]==TREND
+    if trend and now-a["bar"]-a["frame"]*60>MAX_DELAY: return None,"Trop tard : la bougie est close depuis plus de 45 min"
+    if trend and ask>f["price"]+MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop monté depuis le signal"
+    if trend and bid<=f["resistance"]: return None,"Trop tôt : le prix est repassé sous son plafond"
     if abs(px-f["price"])/f["price"]>.025: return None,"Cours trop éloigné du signal"
-    risk=max(1.6*f["atr"],px*.008)
-    if risk>=px*.09: return None,"Volatilité excessive"
+    risk=TREND_STOP*f["atr"] if trend else max(1.6*f["atr"],px*.008)
+    if risk>=px*(.25 if trend else .09): return None,"Volatilité excessive"
     val=equity(s); exposure=sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
     # Risk includes friction; no leverage, POS_CAP per position, MAX_EXPOSURE aggregate.
     budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)
     qty=math.floor(budget/(px*(1+FEE))*10**qty_decimals)/10**qty_decimals
     gross=qty*px; fee=gross*FEE; budget=gross+fee
     if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec le portefeuille"
-    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
+    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":None if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
-    stop=px-risk; take=px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
+    stop=px-risk; take=None if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
     p=dict(id=trade_id,qty=qty,entry=px,budget=budget,stop=stop,initial_stop=stop,take=take,risk=risk,high=bid,
-           opened=now,expires=now+FRAMES[a["frame"]][1]*a["frame"]*60,analysis=a)
+           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=TREND_TRAIL*f["atr"] if trend else None,analysis=a)
     s["positions"][sym]=p; s["marks"][sym]=bid
     return event("ACHAT",sym,now,a["explanation"],price=px,quantity=qty,fee=fee,budget=budget,
         stop=stop,take=take,trade_id=trade_id,analysis=a),None

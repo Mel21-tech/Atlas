@@ -74,39 +74,58 @@ class Base(unittest.TestCase):
         return out
     def signal(self,sym):
         q=self.svc.quotes[sym];p=q["last"]
-        return {"choice":"Tendance","frame":15,"style":"Intraday","bar":int(time.time()//900)*900-900,"features":{"atr":p*.01,"price":p},"explanation":"x","chart":[],"evidence":[],"cautions":[]}
+        return {"choice":E.TREND,"frame":240,"style":"Tendance longue","bar":time.time()-14400-60,"features":{"atr":p*.01,"price":p,"resistance":p*.99},"explanation":"x","chart":[],"evidence":[],"cautions":[]}
 class Flow(Base):
-    def trade(self,sym="DEMO-B"):
-        old=E.analyze;E.analyze=lambda *a:self.signal(sym);self.svc.pick=lambda:(sym,15)
-        try:self.svc.scan()
-        finally:E.analyze=old
-        return self.store.latest(sym,15)
-    def test_entry_and_exit_are_notified_and_counted(self):
-        self.sent();a=self.trade();self.assertEqual(a["decision"],"ACHAT")
-        n=self.sent();self.assertEqual(len(n),1);self.assertIn("DEMO-B",n[0]["title"]);self.assertIn("la tendance monte",n[0]["body"])
-        s=self.store.state();s["positions"]["DEMO-B"]["take"]=.01;self.store.save(s,[]);self.svc.quote_cycle()
-        n=self.sent();self.assertEqual(len(n),1);self.assertIn("objectif",n[0]["body"])
-        d=self.svc.statistics();self.assertEqual(d["count"],1);self.assertEqual(d["markets"][0]["name"],"DEMO-B");self.assertAlmostEqual(d["net"],d["total"]-1000,places=6)
-    def scan_trial(self,sym,frame=60):
-        def fake(*a):
-            x=self.signal(sym);x.update(choice=None,trial="Cassure",frame=frame,bar=int(time.time()//(frame*60))*frame*60-frame*60);return x
-        old=E.analyze;E.analyze=fake;self.svc.pick=lambda:(sym,frame)
+    def trade(self,sym="DEMO-B",frame=240):
+        old=E.analyze;E.analyze=lambda *a:self.signal(sym);self.svc.pick=lambda:(sym,frame)
         try:self.svc.scan()
         finally:E.analyze=old
         return self.store.latest(sym,frame)
-    def test_trial_mode(self):
-        self.svc.set_pref(dict(trial=False));self.assertIn("Pas de signal",self.scan_trial("DEMO-A")["decision"])
-        self.svc.set_pref(dict(trial=True));self.assertIn("Pas de signal",self.scan_trial("DEMO-A",15)["decision"])
-        self.sent()
-        for i,x in enumerate("ABCDEF"):self.assertEqual(self.scan_trial("DEMO-"+x)["decision"]=="ACHAT",i<5,x)
-        s=self.store.state();self.assertTrue(all(p["budget"]<=50.01 for p in s["positions"].values()))
-        self.assertTrue(self.sent()[0]["title"].startswith("Test"))
-        self.assertEqual(self.trade("DEMO-F")["decision"],"ACHAT")
-        for p in s["positions"].values():p["stop"]=1e9
-        now=self.store.state();now["positions"].update(s["positions"]);self.store.save(now,[]);self.svc.quote_cycle()
-        self.assertEqual({m["name"]:m["count"] for m in self.svc.statistics()["modes"]},{"Trades test":5})
-        self.svc.items=items(WAR,"monde");self.svc.news_at=time.time();self.svc.world=N.climate(self.svc.items,[],NOW)
-        s=self.store.state();s["last_signal"]={};self.store.save(s,[]);self.assertIn("extrême",self.scan_trial("DEMO-A")["decision"])
+    def test_entry_and_exit_are_notified_and_counted(self):
+        self.sent();a=self.trade();self.assertEqual(a["decision"],"ACHAT")
+        n=self.sent();self.assertEqual(len(n),1);self.assertIn("DEMO-B",n[0]["title"]);self.assertIn("tendance de fond",n[0]["body"])
+        s=self.store.state();s["positions"]["DEMO-B"]["take"]=.01;self.store.save(s,[]);self.svc.quote_cycle()
+        n=self.sent();self.assertEqual(len(n),1);self.assertIn("objectif",n[0]["body"])
+        d=self.svc.statistics();self.assertEqual(d["count"],1);self.assertEqual(d["markets"][0]["name"],"DEMO-B");self.assertAlmostEqual(d["net"],d["total"]-1000,places=6)
+    def test_short_frames_never_trade(self):
+        old=self.signal
+        def short(sym):a=old(sym);a.update(frame=60,choice="Cassure",bar=int(time.time()//3600)*3600-3600);return a
+        self.signal=short;a=self.trade(frame=60);self.assertIn("observation seulement",a["decision"]);self.assertEqual(self.store.state()["positions"],{})
+    def test_too_late_and_too_early(self):
+        old=self.signal
+        def make(**k):
+            def g(sym):
+                a=old(sym)
+                if "age" in k:a["bar"]-=k["age"]
+                p=a["features"]["price"]
+                if "ref" in k:a["features"]["price"]=p*k["ref"]
+                if "top" in k:a["features"]["resistance"]=p*k["top"]
+                return a
+            return g
+        for k,text in ((dict(age=3600),"Trop tard"),(dict(ref=.98),"Trop tard"),(dict(top=1.01),"Trop tôt")):
+            self.signal=make(**k);self.assertIn(text,self.trade()["decision"],k)
+        self.signal=old;self.assertEqual(self.trade()["decision"],"ACHAT")
+    def test_stop_follows_and_cooldown(self):
+        self.sent();self.trade();s=self.store.state();p=s["positions"]["DEMO-B"]
+        self.assertIsNone(p["take"]);self.assertIsNone(p["expires"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
+        q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.2,ask=p["entry"]*1.2)
+        E.manage(s,{"DEMO-B":up},time.time(),"x");self.assertGreater(s["positions"]["DEMO-B"]["stop"],p["entry"])
+        s=self.store.state();s["positions"]["DEMO-B"]["stop"]=1e9;self.store.save(s,[]);self.svc.quote_cycle()
+        self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
+        s=self.store.state();s["last_signal"]={};self.store.save(s,[])
+        self.assertIn("pause de 5 jours",self.trade()["decision"]);self.assertEqual(self.trade("DEMO-C")["decision"],"ACHAT")
+    def test_calm_market_is_refused(self):
+        rows=[[i*14400,1+i*1e-6,1+i*1e-6+1e-6,1+i*1e-6-1e-6,1+i*1e-6+5e-7,100.] for i in range(260)];rows[-1][2:6]=[1.001,1.0002,1.001,900.]
+        a=E.analyze(rows,240,rows[-1][0]+14400);self.assertIsNone(a["choice"]);self.assertIn("trop peu",a["explanation"])
+    def test_lessons(self):
+        f=lambda **k:S.lesson(**dict(dict(net=-1,frame=240,atr=2,price=100,bar=0,opened=14460,high=101,entry=100,risk=6),**k))
+        self.assertEqual([f(net=1),f(atr=.01),f(frame=60),f(opened=20000),f(high=107),f(),f(high=104),f(high=None)],[None,"calme","court","tard","rendu","faux","retour","retour"])
+    def test_schedule_puts_tradable_markets_first(self):
+        real=time.time;base=(int(real()//14400)*14400)+60
+        try:
+            time.time=lambda:base;got=[self.svc.pick() for _ in range(6)]
+        finally:time.time=real
+        self.assertEqual({x[0] for x in got},set(self.svc.cat));self.assertEqual({x[1] for x in got},{240})
     def test_blacklist_memes_and_news(self):
         self.svc.set_pref(dict(symbol="DEMO-B",list="blacklist"));self.assertIn("liste noire",self.trade()["decision"])
         self.svc.set_pref(dict(symbol="DEMO-B",list="favorites"));self.assertEqual(self.svc.prefs["blacklist"],[])

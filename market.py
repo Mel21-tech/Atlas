@@ -1,7 +1,7 @@
 """Public market feeds. No authenticated endpoints, no trading credentials."""
 import urllib.request, urllib.parse, json, time, math, random, threading
 from engine import FRAMES
-STABLE={"USD","USDT","USDC","DAI","EURT","EURC","EURQ","EURR","PYUSD","USDG","RLUSD","USDS","USDE","USDQ","USDR","USDD","USD1","TUSD","FDUSD","GUSD","USDP","UST","AUSD","USDUC","TGBP","EUROP"}
+STABLE={"USD","USDT","USDC","DAI","EURT","EURC","EURQ","EURR","PYUSD","USDG","RLUSD","USDS","USDE","USDQ","USDR","USDD","USD1","TUSD","FDUSD","GUSD","USDP","UST","AUSD","USDUC","TGBP","EUROP","SOFID","USDF","USDH","USDM","USAT","MUSD","CUSD","FRAX","LUSD"}
 FOREX={"EUR":"Euro","GBP":"Livre sterling","AUD":"Dollar australien","CHF":"Franc suisse","CAD":"Dollar canadien","JPY":"Yen"}
 GOLD={"PAXG":"Or (PAX Gold)","XAUT":"Or (Tether Gold)"}
 RENAME={"XBT":"BTC","XDG":"DOGE"}
