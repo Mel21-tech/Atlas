@@ -60,3 +60,10 @@ dialog[open]{animation:pop .32s cubic-bezier(.2,.8,.2,1)}dialog::backdrop{backdr
 .tag.down{background:#3a2020;color:#ffa59a}
 .check{display:flex;gap:11px;padding:9px 0;border-top:1px solid var(--line)}.check:first-of-type{border-top:0}.check>b{width:16px;flex:none;text-align:center}.check p{margin:2px 0 0;font-size:13px}.source{color:var(--mint)}.order .ghost{min-height:34px;padding:4px 12px}
 .watch{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:10px;font-size:13px}.watch small{flex-basis:100%}.eye{width:8px;height:8px;border-radius:50%;background:var(--mint);animation:breathe 2.4s infinite}.eye.attention{background:#ffd49a}.eye.sortie{background:var(--red)}
+/* Folded sections, tabs inside a page */
+summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:600;min-height:28px}summary::-webkit-details-marker{display:none}summary small{margin-left:auto;font-weight:400}summary::after{content:"";flex:none;width:8px;height:8px;margin:0 4px;border:solid var(--mint);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px);transition:transform .25s}details[open]>summary::after{transform:rotate(225deg) translate(-2px,-2px)}details[open]>summary{margin-bottom:12px}
+.fold{margin-top:12px}.fold h3{margin-top:20px}.fold .step{padding:9px 0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:#0d1929;border:1px solid var(--line);margin-bottom:12px}.seg button{border:0;background:none;color:var(--dim);font-size:14px}.seg .on{background:#193a3d;color:var(--mint)}
+.next{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;font-size:14px}.next b{color:var(--mint);text-align:right}
+.statusline select{width:auto;max-width:62%;margin:0}.section-title .ghost{min-height:36px}nav button{font-size:11.5px}@media(max-width:400px){nav button{font-size:11px;letter-spacing:0}}
+summary small{white-space:nowrap}.split>div{min-width:0}.fold .bars+h3{margin-top:22px}

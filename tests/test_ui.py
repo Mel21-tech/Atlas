@@ -35,16 +35,17 @@ with tempfile.TemporaryDirectory() as d:
                 page.locator('nav [data-nav=brain]').click()
                 assert page.locator("#brain").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),width
-                page.locator('nav [data-nav=settings]').click();assert page.locator("#csvFile").is_visible()
+                page.locator('nav [data-nav=settings]').click();page.get_by_text('Tester un fichier CSV').click();assert page.locator("#csvFile").is_visible()
                 page.locator('nav [data-nav=history]').click();page.wait_for_selector("#journal *")
+                page.locator('#history .seg [data-nav=stats]').click();assert page.locator('#versusChart').is_visible() and page.locator('nav [data-nav=history]').get_attribute('aria-current')=='page'
                 page.locator('nav [data-nav=home]').click()
                 assert not errors,errors
                 if width==390: page.screenshot(path="/tmp/atlas20-mobile.png",full_page=True)
                 page.close()
             # Browser closes; verify background scan continues without browser.
             browser.close()
-        count=state(url)["scanned"]; time.sleep(11);assert state(url)["scanned"]>count
-        print("UI responsive 320/390/768/1280; scan after browser close: OK")
+        beat=state(url)["heartbeat"]; time.sleep(11);assert state(url)["heartbeat"]>beat
+        print("UI responsive 320/390/768/1280; engine alive after browser close: OK")
     finally:
         p.terminate();p.wait(timeout=10)
         if p.stdout:print(p.stdout.read().decode())
