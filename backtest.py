@@ -68,9 +68,9 @@ def signals(b):
     """{candle index: analysis} wherever the live engine would open a file."""
     out={}
     for i in range(299,len(b)):
-        w=b[i-299:i+1];f=E.features(w,299);a=E.analyze_trend(w,f,E.TREND_FRAME,b[i][0]+STEP)
+        w=b[i-299:i+1];f=E.trend_features(w,299);f["high60"]=f["price"]>=max(r[4] for r in b[max(0,i+1-E.HIGH):i+1]);a=E.analyze_trend(w,f,E.TREND_FRAME,b[i][0]+STEP)
         side=a["choice"] or a["setup"]
-        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["features"]={k:f[k] for k in ("price","atr","support","resistance","sma50d","volume_ratio","rsi")};out[i]={k:a[k] for k in ("frame","bar","choice","setup","level","features","explanation")}
+        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["features"]={k:f[k] for k in ("price","atr","support","resistance","sma50d","high60")};out[i]={k:a[k] for k in ("frame","bar","choice","setup","level","features","explanation")}
     return out
 
 # --- portfolio ----------------------------------------------------------
@@ -131,6 +131,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
         for sym,p in s["positions"].items():
             i=index[sym].get(t)
             if i is None: continue
+            if close>p["opened"]: E.trail(p,markets[sym]["bars"][max(0,i+1-E.CHANNEL):i+1])
             row=markets[sym]["bars"][i];q[sym]=quote(row[4],markets[sym]["spread"]);u=up(close)
             if u is not None and (u if E.is_short(p) else guard and not u): alerts[sym]="marché global"
             elif t>=p["opened"]-STEP and E.shock(row,p["analysis"]["features"]["atr"],E.is_short(p)) and close>p["opened"]: alerts[sym]="grosse bougie"
@@ -168,10 +169,10 @@ def split(r,key):
 def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
-VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),("Tri des frais plus sévère",dict(fee_share=.2)),
-    ("Gain visé 3 fois plus loin",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 3 fois plus loin",dict(sides=("long",),GAIN_USD=30.0)),
-    ("Multiplicateur choisi par Atlas",dict(lev="auto")),("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur ×5",dict(lev=5)),("Multiplicateur ×10",dict(lev=10)),
-    ("Achats seuls, multiplicateur ×3",dict(sides=("long",),lev=3))]
+VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
+    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop plus large",dict(TREND_STOP=4.5)),
+    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur choisi par Atlas",dict(lev="auto")),("Multiplicateur ×5",dict(lev=5)),("Achats seuls, ×1",dict(sides=("long",),lev=1)),
+    ("Les 20 plus gros marchés, ×1",dict(top=20,lev=1)),("Les 20 plus gros, achats seuls",dict(top=20,sides=("long",)))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)

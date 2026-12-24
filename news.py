@@ -14,6 +14,8 @@ FEEDS=[
     ("fed","Réserve fédérale US","https://www.federalreserve.gov/feeds/press_monetary.xml","economie"),
     ("ecb","Banque centrale européenne","https://www.ecb.europa.eu/rss/press.html","economie"),
     ("cointelegraph","Cointelegraph","https://cointelegraph.com/rss","crypto"),
+    ("theblock","The Block","https://www.theblock.co/rss.xml","crypto"),
+    ("krakenstatus","Statut Kraken","https://status.kraken.com/history.rss","crypto"),
     ("decrypt","Decrypt","https://decrypt.co/feed","crypto"),
 ]
 KEEP=72*3600
@@ -27,7 +29,7 @@ CALM=r"ceasefire|truce|peace (?:deal|talks|agreement|plan)|de-escalat\w*|sanctio
 # Sentiment about an asset.
 BAD={2.5:r"hack(?:ed|s|ers?)?|exploit(?:ed|s)?|breach\w*|delist\w*|bankrupt\w*|insolven\w*|rug ?pull|halts? withdrawals|fraud|ponzi|plunges?|crash\w*|collapse\w*",
      1.5:r"lawsuit|sues?|sued|charged|probe|investigat\w*|ban|bans|banned|sell-?off|liquidat\w*|outage|scam|crackdown|reject\w*|tumbles?|slumps?",
-     .7:r"falls?|drops?|slides?|sinks?|losses|loses|fears?|warns?|outflows?|bearish|declin\w*|weak\w*|cuts?|downgrad\w*"}
+     .7:r"falls?|drops?|slides?|sinks?|losses|loses|fears?|warns?|outflows?|bearish|declin\w*|weak\w*|cuts?|downgrad\w*|degraded"}
 GOOD={1.5:r"approv\w*|etf inflows?|record high|all-time high|surges?|soars?|wins?|breakthrough",
       .7:r"rises?|gains?|jumps?|rall(?:y|ies)|inflows?|bullish|adopts?|launch\w*|partners?\w*|upgrade\w*|rebounds?|recover\w*|buys?|purchase\w*|expands?"}
 CRITICAL=r"hack(?:ed|s)?|exploit(?:ed|s)?|breach|delist\w*|bankrupt\w*|insolven\w*|rug ?pull|halts? withdrawals"

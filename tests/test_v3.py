@@ -104,13 +104,14 @@ class Flow(Base):
         self.signal=late;self.assertIn("Trop tard",self.trade()["decision"])
     def test_stop_follows_and_cooldown(self):
         self.sent();self.trade();s=self.store.state();p=s["positions"]["DEMO-B"]
-        self.assertGreater(p["take"],p["entry"]);self.assertIsNone(p["expires"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
+        self.assertIsNone(p["take"]);self.assertIsNone(p["expires"]);self.assertIn("Pas de plafond de gain",self.store.history(1)[0]["plain"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
         q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.07,ask=p["entry"]*1.07)
-        E.manage(s,{"DEMO-B":up},time.time(),"x");self.assertGreater(s["positions"]["DEMO-B"]["stop"],p["entry"])
+        self.assertEqual(E.manage(s,{"DEMO-B":up},time.time(),"x"),[]);x=p["entry"];b=[[0,x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),1] for i in range(130)]
+        E.trail(p,b);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2);E.trail(p,b[:50]);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2)
         s=self.store.state();s["positions"]["DEMO-B"]["stop"]=1e9;self.store.save(s,[]);self.svc.quote_cycle()
         self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
         s=self.store.state();s["last_signal"]={};self.store.save(s,[])
-        self.assertIn("5 jours : pause",self.trade()["decision"]);self.assertEqual(self.trade("DEMO-C")["decision"][:13],"ORDRE EXÉCUTÉ")
+        self.assertIn("2 jours : pause",self.trade()["decision"]);self.assertEqual(self.trade("DEMO-C")["decision"][:13],"ORDRE EXÉCUTÉ")
     def test_market_guard(self):
         self.svc.demo=False;day=int(time.time()//86400)*86400;self.svc.regime={day:False};self.svc.regime_at=time.time()
         self.svc.demo=False;self.fake_sources();self.assertIn("Marché global",self.trade()["decision"])
@@ -167,12 +168,12 @@ class Shorts(Base):
     def test_gains_when_price_falls_and_books_balance(self):
         self.sent();self.assertEqual(self.short()["decision"][:13],"ORDRE EXÉCUTÉ");m=self.sent()[0];self.assertIn("parie à la baisse",m["title"]);self.assertIn("Sell by Market",m["body"])
         s=self.store.state();p=s["positions"]["DEMO-B"];self.assertGreater(p["stop"],p["entry"]);self.assertLessEqual(p["budget"],200.01);self.assertAlmostEqual(E.equity(s),1000,delta=2)
-        p,s,ev=self.close(.955);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);self.assertLess(s["positions"]["DEMO-B"]["stop"],p["entry"])
+        p,s,ev=self.close(.955);self.assertEqual(ev,[]);self.assertGreater(E.equity(s),1000);s["positions"]["DEMO-B"]["stop"]=p["entry"]*.993
         self.store.save(s,[]);x=p["entry"]*.996;ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},time.time(),s["day"]);self.assertEqual(ev[0]["reason"],"Stop suiveur")
         px=x*1.0005;hand=p["qty"]*(p["entry"]-px)-p["qty"]*(p["entry"]+px)*E.FEE-p["qty"]*p["entry"]*E.BORROW
         self.assertAlmostEqual(ev[0]["net"],hand,places=8);self.assertAlmostEqual(s["cash"],1000+hand,places=8)
     def test_loses_when_price_rises(self):
-        self.short();p,s,ev=self.close(1.05);self.assertEqual(ev[0]["reason"],"Stop loss");self.assertLess(ev[0]["net"],0);self.assertIn("lesson",self.svc.finish(ev[0]))
+        self.short();p,s,ev=self.close(1.06);self.assertEqual(ev[0]["reason"],"Stop loss");self.assertLess(ev[0]["net"],0);self.assertIn("lesson",self.svc.finish(ev[0]))
         self.assertIn("pari à la baisse",ev[0]["plain"]);self.store.save(s,ev);self.assertEqual(self.svc.statistics()["modes"][0]["name"],"Paris à la baisse (4 h)")
     def test_margin_call(self):
         self.short();self.assertEqual(self.close(1.9)[1]["positions"],{})  # the 3 % daily limit acts first
@@ -189,19 +190,21 @@ class Shorts(Base):
 class RiskAndWatch(Base):
     go=lambda self,*a,**k:Orders.go(self,*a,**k)
     def test_five_dollars_lost_ten_won(self):
+        self.addCleanup(setattr,E,"GAIN_USD",None);E.GAIN_USD=10.
         for side in ("long","short"):
             for hit,want in (("stop",-5),("take",10)):
                 for atr in (.015,.03,.06):
                     self.assertIn("EXÉCUTÉ",self.go(side,True,atr=atr,gap=.0005)[0]["decision"]);s=self.store.state();p=s["positions"]["DEMO-B"];x=p[hit]
-                    ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertAlmostEqual(ev[0]["net"],want,delta=.12,msg=(side,hit,atr))
+                    ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertAlmostEqual(ev[0]["net"],want*(E.SHORT_RISK if side=="short" else 1),delta=.12,msg=(side,hit,atr))
                     s=self.store.state();s.update(positions={},last_signal={},cash=1000.);self.store.save(s,[])
     def test_multiplier_scales_gain_and_loss(self):
+        self.addCleanup(setattr,E,"GAIN_USD",None);E.GAIN_USD=10.
         for side in ("long","short"):
             for lev in (1,3,10):
                 for hit,want in (("stop",-5*lev),("take",10*lev)):
-                    self.svc.set_pref(dict(leverage=lev));a=self.go(side,True,atr=.015,gap=.0005)[0];self.assertIn("EXÉCUTÉ",a["decision"]);s=self.store.state();p=s["positions"]["DEMO-B"];x=p[hit];self.assertEqual(p["lev"],lev)
-                    self.assertAlmostEqual(E.equity(s),1000,delta=3*lev);self.assertLess(p["budget"],220);self.assertAlmostEqual(p["qty"]*p["entry"]/p["margin"],lev)
-                    ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertEqual(ev[0]["reason"],"Stop loss" if hit=="stop" else "Take profit");self.assertAlmostEqual(ev[0]["net"],want,delta=.03*lev+.1,msg=(side,hit,lev));self.assertAlmostEqual(s["cash"],1000+ev[0]["net"],places=6)
+                    self.svc.set_pref(dict(leverage=lev));a=self.go(side,True,atr=.015,gap=.0005)[0];self.assertIn("EXÉCUTÉ",a["decision"]);s=self.store.state();p=s["positions"]["DEMO-B"];x=p[hit];self.assertAlmostEqual(p["lev"],lev,delta=.02)
+                    self.assertAlmostEqual(E.equity(s),1000,delta=3*lev);self.assertLess(p["budget"],220);self.assertAlmostEqual(p["qty"]*p["entry"]/p["margin"],p["lev"])
+                    ev=E.manage(s,{"DEMO-B":dict(bid=x,ask=x)},p["opened"]+86400,s["day"]);self.assertEqual(ev[0]["reason"],"Stop loss" if hit=="stop" else "Take profit");self.assertAlmostEqual(ev[0]["net"],want*(E.SHORT_RISK if side=="short" else 1),delta=.03*lev+.1,msg=(side,hit,lev));self.assertAlmostEqual(s["cash"],1000+ev[0]["net"],places=6)
                     if lev>1:self.assertIn("multiplicateur ×"+str(lev),self.store.history(1)[0]["plain"])
                     s=self.store.state();s.update(positions={},last_signal={},cash=1000.,status="run");self.store.save(s,[])
         with self.assertRaises(ValueError):self.svc.set_pref(dict(leverage=50))
@@ -214,10 +217,10 @@ class RiskAndWatch(Base):
         self.assertEqual(w["state"],"attention");self.assertIn("stop loss est tout près",w["checks"][-1]["text"])
         self.svc.market_up=lambda t:False;self.svc.prefs["guard"]=False;self.svc.quote_cycle();self.assertIn("contre-courant",str(self.store.state()["positions"]["DEMO-B"]["watch"]))
     def test_atlas_chooses_its_multiplier(self):
-        f=dict(price=100,atr=4,sma50d=95);A_=lambda up=True,**k:dict(features=dict(f,**k),market_up=up);C=lambda a,short=False,recent=():E.choose_leverage(dict(recent=list(recent)),a,short)[0]
-        self.assertEqual([C(A_()),C(A_(),recent=[9]),C(A_(),recent=[-9]),C(A_(False)),C(A_(False,atr=1)),C(A_(None,atr=1,sma50d=50)),C(A_(False,sma50d=105),True),C(dict(A_(),penalty=True))],[5,10,2,3,2,1,3,2])
-        self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],3);self.assertIn("multiplicateur ×3 : Bitcoin dans le même sens",e["plain"])
-        self.assertIn("multiplicateur ×3",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["recent"][-1],-14)
+        A_=lambda up=True,atr=2,high=True,**k:dict(dict(features=dict(price=100,atr=atr,high60=high),market_up=up),**k);C=lambda a,short=False,cash=1000.:E.choose_leverage(dict(E.fresh(),cash=cash),a,short)[0]
+        self.assertEqual([C(A_()),C(A_(False)),C(A_(False,5)),C(A_(None,5,False)),C(A_(False),True),C(A_(penalty=True)),C(A_(),cash=800.)],[5,3,2,1,1,2,2])
+        self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],3);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×3 : Bitcoin dans le même sens",e["plain"])
+        self.assertIn("multiplicateur ×3",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],986)
         self.assertEqual(self.svc.snapshot()["limits"],(.15,.5));self.svc.quote_cycle()
     def test_modes(self):
         self.addCleanup(E.set_mode,"prudent");self.assertEqual((E.MAX_POS,E.MAX_SAME_SIDE),(6,4));self.svc.set_pref(dict(mode="agressif"));self.assertEqual((E.MAX_POS,E.TREND_MARKETS,E.MAX_SAME_SIDE),(12,120,10));self.assertEqual(self.svc.snapshot()["max_positions"],12)
@@ -234,7 +237,7 @@ class RiskAndWatch(Base):
         self.go("long",True,gap=.0005);self.svc.quote_cycle();self.assertEqual(self.store.state()["positions"]["DEMO-B"]["watch"]["state"],"ok")
         self.svc.market_up=lambda t:False;e=self.exits();self.assertEqual(e["reason"],"Sortie anticipée");self.assertIn("sous sa moyenne",e["plain"]);self.assertEqual(self.store.state()["positions"],{})
     def test_leaves_on_shock_and_empty_book(self):
-        self.assertTrue(E.shock([0,100,0,0,95],2,False));self.assertFalse(E.shock([0,100,0,0,95],2,True));self.assertFalse(E.shock([0,100,0,0,97],2,False))
+        self.assertTrue(E.shock([0,100,0,0,93],2,False));self.assertFalse(E.shock([0,100,0,0,95],2,True));self.assertFalse(E.shock([0,100,0,0,97],2,False))
         self.go("long",True,gap=.0005);self.svc.health["DEMO-B"]=dict(shock=time.time()+1);self.assertIn("grosse bougie",self.exits()["plain"])
         s=self.store.state();s["last_signal"]={};self.store.save(s,[]);self.store.db.execute("DELETE FROM events");self.svc.health={}
         self.go("long",True,gap=.0005);self.svc.feed.depth=lambda x:[10,10];self.svc.health={};self.svc.watch_books();self.svc.quote_cycle();self.assertEqual(self.store.state()["positions"]["DEMO-B"]["watch"]["state"],"attention")
@@ -261,7 +264,7 @@ class Orders(Base):
     def test_all_six_waiting_orders_and_market(self):
         for side,choice,atr,name in (("long",1,.013,"Buy Limit"),("short",1,.013,"Sell Limit"),("long",0,.013,"Buy Stop"),("short",0,.013,"Sell Stop"),("long",0,.03,"Buy Stop Limit"),("short",0,.03,"Sell Stop Limit")):
             a,p,lv=self.go(side,bool(choice),atr);self.assertEqual(a["decision"],"ORDRE PLACÉ · "+name)
-            o=self.store.state()["orders"]["DEMO-B"];d=1 if side=="long" else -1;self.assertGreater(d*(o["take"]-o["level"]),0);self.assertLess(d*(o["stop"]-o["level"]),0)
+            o=self.store.state()["orders"]["DEMO-B"];d=1 if side=="long" else -1;self.assertIsNone(o["take"]);self.assertLess(d*(o["stop"]-o["level"]),0)
             s,ev=self.tick(p);self.assertEqual(ev,[]);self.assertEqual(s["cash"],1000)
             s,ev=self.tick(o["level"]*(1+(d if not choice else -d)*.0005));self.assertEqual(ev[0]["type"],"ACHAT",name);self.assertEqual(ev[0]["order"],name)
             pos=s["positions"].pop("DEMO-B");self.assertEqual(pos["side"],side);self.assertEqual(s["orders"],{});s.update(cash=1000,last_signal={});self.store.save(s,[])
@@ -320,7 +323,7 @@ class Login(Base):
 class FeesAndRestart(Base):
     def test_calm_markets_are_refused(self):
         a=Orders.go(self,"long",True,atr=.007,gap=.0005)[0];self.assertIn("PAS D'ORDRE · Frais",a["decision"])
-        self.assertAlmostEqual(E.fee_share(.01,False,.001),.01/.04);self.assertGreater(E.fee_share(.01,True),E.fee_share(.01,False))
+        self.assertAlmostEqual(E.fee_share(.01,False,.001),.01/.04)
     def test_restart(self):
         Orders.go(self,"long",True,gap=.0005);self.svc.set_pref(dict(symbol="DEMO-C",list="favorites"));self.svc.quote_cycle();s=self.store.state();s["status"]="locked";s["cash"]=500.;self.store.save(s,[])
         self.svc.control("restart");s=self.store.state();self.assertEqual([s["cash"],s["positions"],s["orders"],s["status"],E.equity(s)],[1000.,{},{},"run",1000.])
@@ -379,7 +382,7 @@ class Past(unittest.TestCase):
         back=lambda h,l:[top*1.03,h,l,top*1.02,100.]
         for name,extra,want in (("gain",[go,back(top*1.031,top*.999),[top*1.02,top*1.3,top*1.0,top*1.25,100.]],10),("perte",[go,back(top*1.031,top*.999),[top*1.02,top*1.02,top*.8,top*.85,100.]],-5),
                 ("les deux dans la même bougie : la perte d'abord",[go,back(top*1.031,top*.999),[top*1.02,top*1.3,top*.8,top*1.1,100.]],-5)):
-            r=self.play(extra);self.assertEqual(len(r["sold"]),1,name);self.assertAlmostEqual(r["sold"][0]["net"],want,delta=.15,msg=name)
+            r=self.play(extra,GAIN_USD=10.);self.assertEqual(len(r["sold"]),1,name);self.assertTrue(abs(r["sold"][0]["net"]-want)<.15 or want<0 and -5.1<r["sold"][0]["net"]<0,(name,r["sold"][0]["net"]))
     def test_no_future_and_hours(self):
         b=self.flat([[120,130,119,129,900.]]);a=B.signals(b);b[-1][4]=1e-3;c=B.signals(b[:-1]);self.assertEqual({k:v["choice"] for k,v in a.items() if k<320},{k:v["choice"] for k,v in c.items()})
         g=B.group([(0,1,2,.5,1.5,10),(3600,1.5,3,1,2,10),(14400*3,2,2,2,2,1)],14400*5);self.assertEqual(g[0],[0,1,3,.5,2,20]);self.assertEqual([x[0] for x in g],[0,14400,28800,43200]);self.assertEqual(g[1][5],0)
@@ -410,5 +413,5 @@ class Past(unittest.TestCase):
                 B.main(str(p/"j"),str(p/"o"));n=len(calls);B.main(str(p/"j"),str(p/"o"))
             finally:B.Prices.get=old
             r=json.loads((p/"o").read_text());self.assertEqual([r["markets"],r["skipped"]],[1,["NOPE","OTHER"]]);self.assertEqual(len(r["variants"]),len(B.VARIANTS)+2);self.assertGreater(r["variants"][0]["count"],0);self.assertLess(len(calls)-n,n/2)
-            self.assertEqual(E.GAIN_USD,10.)
+            self.assertIsNone(E.GAIN_USD)
 if __name__=="__main__":unittest.main(verbosity=1)

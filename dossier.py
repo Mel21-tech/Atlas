@@ -64,7 +64,7 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     short=side=="short";f=a["features"];out=[]
     def add(name,status,text): out.append(dict(name=name,status=status,text=text))
     price=f["price"];atr=f["atr"]/price
-    add("Graphique 4 h","ok",("Prix sous" if short else "Prix au-dessus de")+f" sa moyenne sur 200 bougies, mouvement moyen {atr*100:.1f} % par bougie. ".replace(".",",",1)+("Plancher" if short else "Plafond")+(" cassé avec du volume." if a["choice"] else " tout proche, pas encore cassé."))
+    add("Graphique 4 h","ok",("Prix sous" if short else "Prix au-dessus de")+f" sa moyenne sur 200 bougies, mouvement moyen {atr*100:.1f} % par bougie. ".replace(".",",",1)+("Plus bas de 10 jours" if short else "Plus haut de 20 jours")+(" cassé." if a["choice"] else " tout proche, pas encore cassé."))
     d=f.get("sma50d")
     if not d: add("Tendance sur 50 jours","manque","Pas assez d'historique.")
     else: good=price<d if short else price>d;add("Tendance sur 50 jours","ok" if good else "bloque",f"Prix {abs(price/d-1)*100:.1f} % ".replace(".",",")+("sous" if price<d else "au-dessus de")+" sa moyenne sur 50 jours"+("." if good else ", à contre-sens du trade."))
@@ -75,8 +75,8 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     if demo: add("Humeur des investisseurs","ok","Démonstration : non mesurée.")
     elif now-fear.get("at",0)>48*3600: add("Humeur des investisseurs","manque","Indice peur et avidité indisponible.")
     else:
-        v=fear["value"];risky=v<=20 if short else v>=80
-        add("Humeur des investisseurs","prudence" if risky else "ok",f"Indice peur et avidité : {v} sur 100."+((" Panique : un rebond violent est possible." if short else " Euphorie : un retournement est possible.") if risky else ""))
+        v=fear["value"];risky=v<=20 or v>=80
+        add("Humeur des investisseurs","ok",f"Indice peur et avidité : {v} sur 100."+((" Panique." if v<=20 else " Euphorie.")+" Pour info : ça n'annonce pas la suite de façon fiable." if risky else ""))
     if demo: add("Actualité","ok","Démonstration : actualités coupées.");add("Géopolitique","ok","Démonstration : non mesurée.")
     elif not news["known"]: add("Actualité","manque","Aucun titre récent.");add("Géopolitique","manque","Aucun titre récent.")
     else:
@@ -116,9 +116,9 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     if lost and now-lost<E.COOLDOWN: add("Passé sur ce marché","bloque","Perte il y a moins de "+str(E.COOLDOWN//86400)+" jours : pause.")
     elif replay is None: add("Passé sur ce marché","manque","Rejeu de la règle pas encore calculé.")
     elif not tr: add("Passé sur ce marché","ok","Aucun cas semblable ces derniers mois.")
-    else: add("Passé sur ce marché","prudence" if len(tr)>=2 and avg<-.03 else "ok",f"{len(tr)} cas semblable{'s' if len(tr)>1 else ''} rejoué{'s' if len(tr)>1 else ''} : {avg*100:+.1f} % en moyenne.".replace(".",",",1))
+    else: add("Passé sur ce marché","ok",f"{len(tr)} cas semblable{'s' if len(tr)>1 else ''} rejoué{'s' if len(tr)>1 else ''} : {avg*100:+.1f} % en moyenne, trop peu pour juger.".replace(".",",",1))
     same=sum(E.is_short(p)==short for p in positions.values());stop=(E.SHORT_STOP if short else E.TREND_STOP)*atr
-    lev=E.leverage(lev,stop);add("Risque","bloque" if same>=E.MAX_SAME_SIDE or stop>=.25 else "ok",f"Stop loss à {stop*100:.1f} %".replace(".",",")+f" du prix. Perte maximale prévue {E.RISK_USD*lev:.0f} $, gain visé {E.GAIN_USD*lev:.0f} $"+(f" (multiplicateur ×{lev:.1f})".replace(".",",").replace(",0)",")") if lev>1 else "")+f". {same} position{'s' if same>1 else ''} déjà dans ce sens.")
+    lev=E.leverage(lev,stop);add("Risque","bloque" if same>=E.MAX_SAME_SIDE or stop>=.25 else "ok",f"Stop loss à {stop*100:.1f} %".replace(".",",")+f" du prix. Perte maximale prévue {E.RISK_USD*lev*(E.SHORT_RISK if short else 1):.1f} $, gain sans plafond".replace(".0 $"," $").replace(".5 $",",5 $")+(f" (multiplicateur ×{lev:.1f})".replace(".",",").replace(",0)",")") if lev>1 else "")+f". {same} position{'s' if same>1 else ''} déjà dans ce sens.")
     block=[c for c in out if c["status"]=="bloque"];miss=[c for c in out if c["status"]=="manque"];warn=[c for c in out if c["status"]=="prudence"]
     ready=not block and not miss and len(warn)<=E.MAX_WARN
     why="" if ready else (block or miss or [dict(name="Trop de points de prudence",text=str(len(warn))+" sur "+str(E.MAX_WARN)+" admis.")])[0]

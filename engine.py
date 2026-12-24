@@ -16,21 +16,26 @@ MIN_TRADE=5.0
 TREND="Suivi de tendance"
 TREND_FRAME=240
 TREND_MARKETS=60     # most traded markets only
-TREND_STOP=3.0       # first stop, in ATR
-TREND_TRAIL=5.0      # then the stop follows the highest price, in ATR
-TREND_VOLUME=1.15
+# Rules chosen on daily prices of about 90 coins, 2014-2026 (see LISEZ-MOI.md): 20-day
+# breakouts paid in every period, 3-day ones never did, and a capped gain lost money.
+CHANNEL=120          # 4 h candles (20 days): the level to break and the trailing stop
+CHANNEL_SHORT=60     # 10 days for bets on a fall
+HIGH=360             # 60 days: a new high over this span is a good sign
+TREND_STOP=3.0       # first stop, in ATR; then the middle of the channel
+TREND_TRAIL=12.0     # emergency trail only
 TREND_MIN_ATR=.006   # a calmer market cannot pay the fees
 # Short side (simulated margin, no leverage). On long history it lost about 0.7 % per
 # trade: rebounds are violent, hence a tighter stop, and half size.
 SHORT="Pari à la baisse"
-SHORT_STOP=2.0
-SHORT_TRAIL=3.0
+SHORT_STOP=4.0
+SHORT_TRAIL=12.0
+SHORT_RISK=.5        # bets on a fall lost in every test: half the risk
 RISK_USD=5.0         # lost at the first stop, all fees included
-GAIN_USD=10.0        # won at the target, all fees deducted
+GAIN_USD=None        # a fixed target (None: let the winners run)
 TREND_CAP=.20        # largest stake, as a share of the portfolio
-SHOCK=2.0            # a closed 4 h candle this many ATR against us ends the trade
+SHOCK=3.0            # a closed 4 h candle this many ATR against us ends the trade
 # Orders. On history, waiting at the broken level beat buying at once (see LISEZ-MOI.md).
-NEAR=.15             # ATR from the level: close enough for a market order
+NEAR=.5             # ATR from the level: close enough for a market order
 LIMIT_BARS=12        # a limit order waits 48 h
 STOP_BUFFER=.05      # ATR beyond the level for stop orders
 STOP_ROOM=.25        # ATR allowed between trigger and execution for stop-limit orders
@@ -48,8 +53,8 @@ MAX_SAME_SIDE=4
 MAX_WARN=3           # points of caution allowed in a file
 STOP_WARN=1          # the same, for an order placed before the level breaks
 # "agressif" looks for as many trades as possible: twice the markets and positions.
-MODES={"prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,TREND_VOLUME=1.15,COOLDOWN=5*24*3600,MAX_WARN=3,STOP_WARN=1),
-    "agressif":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=120,TREND_VOLUME=1.0,COOLDOWN=2*24*3600,MAX_WARN=5,STOP_WARN=4)}
+MODES={"prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,COOLDOWN=2*24*3600,MAX_WARN=3,STOP_WARN=1),
+    "agressif":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=120,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4)}
 def set_mode(name): globals().update(MODES[name])
 FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12),240:("Tendance longue",42)}
 KINDS=("Tendance","Cassure","Retour à la moyenne")
@@ -134,13 +139,25 @@ def learn(b,frame):
           reason="Validation positive (proxy hors échantillon)" if eligible else "Validation insuffisante ou non rentable"))
     return result
 
+def channel_mid(b,i,short=False):
+    """Middle of the channel over the last closed candles: the trailing stop."""
+    w=b[max(0,i+1-(CHANNEL_SHORT if short else CHANNEL)):i+1];return (max(r[2] for r in w)+min(r[3] for r in w))/2
+def trail(p,b):
+    """Raise (or lower, for a bet on a fall) the stop after each closed candle."""
+    mid=channel_mid(b,len(b)-1,is_short(p));p["stop"]=min(p["stop"],mid) if is_short(p) else max(p["stop"],mid)
+def trend_features(b,i):
+    """features() with the levels that matter for the 4 h rules."""
+    f=features(b,i)
+    if f is None: return None
+    down=i>=199 and f["price"]<mean([r[4] for r in b[i-199:i+1]]);w=b[max(0,i-(CHANNEL_SHORT if down else CHANNEL)):i]
+    f["resistance"]=max(r[2] for r in w);f["support"]=min(r[3] for r in w);f["high60"]=f["price"]>=max(r[4] for r in b[max(0,i+1-HIGH):i+1])
+    return f
 def trend_missing(b,i,f):
     """What is missing for a trend entry at candle i; an empty list means a signal."""
     if i<199: return ["il faut au moins 200 bougies d'historique"]
     out=[]
     if f["price"]<=mean([r[4] for r in b[i-199:i+1]]): out.append("la tendance de fond n'est pas haussière")
-    if f["price"]<=f["resistance"]: out.append("le prix n'a pas dépassé son plafond récent")
-    if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
+    if f["price"]<=f["resistance"]: out.append("le prix n'a pas dépassé son plus haut de 20 jours")
     if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
     return out
 def regime(days):
@@ -153,8 +170,7 @@ def short_missing(b,i,f):
     if i<199: return ["il faut au moins 200 bougies d'historique"]
     out=[]
     if f["price"]>=mean([r[4] for r in b[i-199:i+1]]): out.append("la tendance de fond n'est pas baissière")
-    if f["price"]>=f["support"]: out.append("le prix n'a pas cassé son plancher récent")
-    if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
+    if f["price"]>=f["support"]: out.append("le prix n'a pas cassé son plus bas de 10 jours")
     if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
     return out
 def leverage(want,distance):
@@ -166,13 +182,12 @@ def choose_leverage(s,a,short):
     f=a["features"];atr=f["atr"]/f["price"];good=[];bad=[]
     def mark(ok,yes,no): (good if ok else bad).append(yes if ok else no)
     mark(a.get("market_up") is not None and a["market_up"]!=short,"Bitcoin dans le même sens","Bitcoin à contre-sens")
-    mark(fee_share(atr,short)<=.16,"frais légers","frais plus lourds")
-    mark(abs(f["price"]/f["sma50d"]-1)<.10 if f.get("sma50d") else False,"mouvement encore jeune","mouvement déjà avancé")
-    mark(not short,"achat","pari à la baisse, plus fragile")
-    lev=(1,1,2,3,5)[len(good)];recent=sum(s.get("recent",[])[-5:])
+    if short: return 1,"pari à la baisse, jamais multiplié"
+    mark(bool(f.get("high60")),"plus haut de 60 jours","pas encore un plus haut de 60 jours")
+    mark(atr<=.03,"marché pas trop agité","marché très agité")
+    lev=(1,2,3,5)[len(good)];worth=equity(s)/max(s.get("peak",START),1)
     if a.get("penalty"): lev=max(1,lev//2);bad.append("avis réservé de l'IA")
-    if recent<0: lev=max(1,lev//2);bad.append("derniers trades perdants")
-    elif recent>0 and len(good)==4: lev=10;good.append("derniers trades gagnants")
+    if worth<.85: lev=max(1,lev//2);bad.append("portefeuille en recul de plus de 15 %")
     return lev,", ".join((good if lev>1 else bad) or bad)
 def limits(lev):
     """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
@@ -183,7 +198,8 @@ def unit_loss(px,stop,short,lev=1.0):
     out=fee_price(stop,"buy" if short else "sell")
     return out*(1+FEE)-px*(1-FEE)+7*px*BORROW if short else px*(1+FEE)-out*(1-FEE)+7*px*BORROW*(lev-1)/lev
 def target(px,stop,short,lev=1.0):
-    """Target price: the net gain is GAIN_USD when the net loss at the stop is RISK_USD."""
+    """Optional target: the net gain is GAIN_USD when the net loss at the stop is RISK_USD."""
+    if not GAIN_USD: return None
     gain=unit_loss(px,stop,short,lev)*GAIN_USD/RISK_USD
     if short: return max((px*(1-FEE)-gain-7*px*BORROW)/((1+SLIP)*(1+FEE)),px*.05)
     return (px*(1+FEE)+gain+7*px*BORROW*(lev-1)/lev)/((1-SLIP)*(1-FEE))
@@ -201,7 +217,7 @@ def replay(b,side="long",allowed=lambda t:True):
     short=side=="short";d=-1 if short else 1;trades=[];i=299;n=len(b)
     stop_n,trail_n=(SHORT_STOP,SHORT_TRAIL) if short else (TREND_STOP,TREND_TRAIL)
     while i<n-1:
-        f=features(b,i);ma=mean([r[4] for r in b[i-299:i+1]])
+        f=trend_features(b,i);ma=mean([r[4] for r in b[i-299:i+1]])
         if (short_missing if short else trend_missing)(b,i,f) or d*(f["price"]-ma)<=0 or not allowed(b[i][0]+TREND_FRAME*60): i+=1;continue
         level=f["support"] if short else f["resistance"];atr=f["atr"];entry=None
         if d*(f["price"]-level)<=NEAR*atr: entry=fee_price(b[i+1][1],"sell" if short else "buy");k=i+1
@@ -213,8 +229,8 @@ def replay(b,side="long",allowed=lambda t:True):
         while j<n:
             bad,good=(b[j][2],b[j][3]) if short else (b[j][3],b[j][2])
             if d*(bad-stop)<=0: out=stop if j==k else max(stop,b[j][1]) if short else min(stop,b[j][1]);break
-            if d*(good-take)>=0: out=take;break
-            best=min(best,good) if short else max(best,good);stop=min(stop,best+trail_n*atr) if short else max(stop,best-trail_n*atr)
+            if take and d*(good-take)>=0: out=take;break
+            mid=channel_mid(b,j,short);stop=min(stop,mid) if short else max(stop,mid)
             if shock(b[j],atr,short) or not allowed(b[j][0]+TREND_FRAME*60): out=b[j][4];break
             j+=1
         if out is None: j=n-1;out=b[j][4]
@@ -233,17 +249,16 @@ def analyze_trend(b,f,frame,now):
     if down:
         lack=short_missing(b,len(b)-1,f)
         return dict(frame=frame,style="Tendance baissière",setup=setup,level=level,bar=int(b[-1][0]),at=now,features=f,models=[],choice=None if lack else SHORT,prob=None,
-            evidence=[] if lack else ["Prix sous sa moyenne sur 200 bougies : tendance de fond baissière.","Plancher des 20 dernières bougies cassé.",f"Volume {f['volume_ratio']:.2f} fois la moyenne."],
+            evidence=[] if lack else ["Prix sous sa moyenne sur 200 bougies : tendance de fond baissière.","Plus bas de 10 jours cassé."],
             cautions=["Un pari à la baisse perd vite si le prix rebondit."],
-            explanation="Pas de pari à la baisse : "+", ".join(lack)+"." if lack else "Tendance de fond baissière et plancher cassé avec du volume.",chart=b[-120:])
+            explanation="Pas de pari à la baisse : "+", ".join(lack)+"." if lack else "Tendance de fond baissière et plus bas de 10 jours cassé.",chart=b[-120:])
     return dict(frame=frame,style=FRAMES[frame][0],setup=setup,level=level,bar=int(b[-1][0]),at=now,features=f,models=[],choice=TREND if ok else None,prob=None,
-        evidence=["Prix au-dessus de sa moyenne sur 200 bougies : tendance de fond haussière.","Plafond des 20 dernières bougies dépassé.",
-            f"Volume {f['volume_ratio']:.2f} fois la moyenne."] if ok else [],
+        evidence=["Prix au-dessus de sa moyenne sur 200 bougies : tendance de fond haussière.","Plus haut de 20 jours dépassé."] if ok else [],
         cautions=["Un gain passé ne garantit rien."],
-        explanation="Tendance de fond haussière et plafond dépassé avec du volume." if ok else "Pas d'achat : "+", ".join(missing)+".",chart=b[-120:])
+        explanation="Tendance de fond haussière et plus haut de 20 jours dépassé." if ok else "Pas d'achat : "+", ".join(missing)+".",chart=b[-120:])
 
 def analyze(b,frame,now):
-    f=features(b,len(b)-1)
+    f=(trend_features if frame==TREND_FRAME else features)(b,len(b)-1)
     if f is None: return None
     if frame==TREND_FRAME: return analyze_trend(b,f,frame,now)
     models=learn(b,frame)
@@ -331,7 +346,7 @@ def manage(s,quotes,now,day,alerts=None):
                 budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),lev=p.get("lev",1),order=p.get("order"),note=note,high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
-            s["recent"]=(s.get("recent",[])+[pnl])[-5:];del s["positions"][k]
+            del s["positions"][k]
     if s["status"]=="closing" and not s["positions"]: s["status"]="stop"
     return events
 
@@ -366,13 +381,13 @@ def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,fact
     if want_lev=="auto" and trend: want_lev,lev_why=choose_leverage(s,a,short)
     lev=leverage(want_lev,risk/px) if trend else 1.0
     if trend:  # the stake follows from the money at risk; the multiplier then scales gain and loss
-        want=RISK_USD/unit_loss(px,stop,short,lev)*px*(1+FEE*lev);budget=min(want,s["cash"],val*TREND_CAP,max(0,val*MAX_EXPOSURE-exposure))
+        want=RISK_USD*(SHORT_RISK if short else 1)/unit_loss(px,stop,short,lev)*px*(1+FEE*lev);budget=min(want,s["cash"],val*TREND_CAP,max(0,val*MAX_EXPOSURE-exposure))
         if budget<want*.5 and budget<val*TREND_CAP*.99: return None,"Plus assez de place dans le portefeuille"
     else: budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)
     qty=math.floor(budget*lev/(px*(1+FEE*lev))*10**qty_decimals)/10**qty_decimals
     gross=qty*px; fee=gross*FEE; margin=gross/lev; budget=margin+fee
     if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec le portefeuille"
-    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":RISK_USD*lev if trend else val*.005,"leverage":lev,"estimated_risk":qty*risk+gross*2*(FEE+SLIP),"stop_distance":risk,"take_distance":abs(target(px,stop,short,lev)-px) if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
+    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":RISK_USD*lev*(SHORT_RISK if short else 1) if trend else val*.005,"leverage":lev,"estimated_risk":qty*risk+gross*2*(FEE+SLIP),"stop_distance":risk,"take_distance":None if trend and not GAIN_USD else abs(target(px,stop,short,lev)-px) if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
     take=target(px,stop,short,lev) if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
     p=dict(id=trade_id,qty=qty,entry=px,budget=budget,stop=stop,initial_stop=stop,take=take,risk=risk,high=bid,

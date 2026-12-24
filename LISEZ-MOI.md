@@ -1,4 +1,4 @@
-# ATLAS 5.4 — moteur autonome de simulation
+# ATLAS 6.0 — moteur autonome de simulation
 
 Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé de courtier, aucun ordre réel. Les requêtes à Kraken sont publiques (catalogue, cours, bougies).
 
@@ -27,6 +27,15 @@ Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé
 - **Mode agressif (5.3)** : 120 marchés, 12 positions (10 dans le même sens), 95 % investi au maximum, 20 ordres en attente, pause de 2 jours après une perte, jusqu'à 5 points de prudence. Le mode prudent garde les limites précédentes.
 - **Verrou du jour (5.3)** : il se lève tout seul le lendemain. Le verrou total demande un nouveau départ.
 - **Multiplicateur automatique (5.4)** : un point par signe favorable (Bitcoin dans le même sens, frais sous 16 % du risque, prix à moins de 10 % de sa moyenne 50 jours, achat plutôt que baisse), soit ×1, ×1, ×2, ×3 ou ×5. Divisé par deux si la somme des 5 derniers trades est négative ou si l'IA est réservée, ×10 avec 4 points et des derniers trades gagnants. Signes choisis sur Bitcoin 2013-2025 et quatre cryptos en 2018 : c'est un indice, pas une garantie.
+- **Audit des connaissances (6.0)**. Prix quotidiens d'environ 90 cryptos, 2014 à mai 2026 (données Coin Metrics), 20 à 40 plus échangées de chaque époque, frais de 0,45 % par côté, quatre périodes séparées. Une règle n'est gardée que si elle tient sur chacune. Résultats moyens par trade, en multiples du risque (R) :
+  - Cassure de 3 jours (ancienne règle) : -0,01 R ; 10 jours : +0,30 R ; **20 jours : +0,69 R** ; 30 jours : +1,07 R.
+  - Gain plafonné à 2 R (ancienne règle) : -0,02 R ; sans plafond : +0,69 R. Quelques gros gagnants paient toutes les pertes.
+  - Volume, série gagnante, écart à la moyenne : aucun effet stable, retirés.
+  - Bitcoin au-dessus de sa moyenne 100 jours, plus haut de 60 jours, volatilité modérée : effet positif sur presque toutes les périodes, utilisés pour le multiplicateur.
+  - Paris à la baisse : une trentaine de variantes, aucune ne gagne depuis 2023. Gardés à la demande, à demi-risque et sans multiplicateur.
+  - Moteur 4 h rejoué sur Bitcoin 2013-2025, achats seuls : +4,63 $ par trade contre +0,69 $ avant.
+  - Peur et avidité : affiché pour info. Rejeu de 70 jours par marché : trop court, affiché pour info. Modèles 1 h : retirés de la rotation. Ajout de The Block et du statut officiel de Kraken.
+  - Limites : clôtures quotidiennes, cryptos encore suivies par Coin Metrics, paramètres choisis en voyant ces données.
 - **Rejeu** : Atlas rejoue ses règles sur les 4 derniers mois environ des marchés suivis et affiche le résultat dans Stats.
 - **Statistiques**, comparaison avec un achat unique de Bitcoin au départ, explication de chaque trade en une phrase, favoris, liste noire, blocage des memecoins.
 - **Page de connexion** à la place de la fenêtre du navigateur : seul `ATLAS_PASSWORD` sert, `ATLAS_USER` n'est plus utilisé. Changer le mot de passe déconnecte tous les appareils.
