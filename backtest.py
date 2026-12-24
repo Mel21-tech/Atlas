@@ -70,7 +70,7 @@ def signals(b):
     for i in range(299,len(b)):
         w=b[i-299:i+1];f=E.features(w,299);a=E.analyze_trend(w,f,E.TREND_FRAME,b[i][0]+STEP)
         side=a["choice"] or a["setup"]
-        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["models"]=[];out[i]=a
+        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["features"]={k:f[k] for k in ("price","atr","support","resistance","sma50d")};out[i]={k:a[k] for k in ("frame","bar","choice","setup","level","features","explanation")}
     return out
 
 # --- portfolio ----------------------------------------------------------
@@ -108,7 +108,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
         if s["status"]=="locked" and daily_reset and day!=s["day"] and E.equity(s)>s["peak"]*(1-total): s["status"]=was="run"
         for sym in list(dict.fromkeys([*s["positions"],*s["orders"]])):
             i=index[sym].get(t)
-            if i is None: continue
+            if i is None or sym not in s["positions"] and sym not in s["orders"]: continue  # expired meanwhile
             m=markets[sym];row=m["bars"][i];sp=m["spread"];prev=None;now=t+30
             for target in walk(row,s["positions"].get(sym),s["orders"].get(sym)):
                 # Stop at every price that matters on the way, as the 30 s polling would.

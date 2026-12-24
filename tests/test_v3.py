@@ -378,6 +378,17 @@ class Past(unittest.TestCase):
         b=self.flat([[120,130,119,129,900.]]);a=B.signals(b);b[-1][4]=1e-3;c=B.signals(b[:-1]);self.assertEqual({k:v["choice"] for k,v in a.items() if k<320},{k:v["choice"] for k,v in c.items()})
         g=B.group([(0,1,2,.5,1.5,10),(3600,1.5,3,1,2,10),(14400*3,2,2,2,2,1)],14400*5);self.assertEqual(g[0],[0,1,3,.5,2,20]);self.assertEqual([x[0] for x in g],[0,14400,28800,43200]);self.assertEqual(g[1][5],0)
         self.assertEqual(len(B.group([(0,1,2,.5,1.5,10)],7200)),0)
+    def test_order_expiring_while_another_market_plays(self):
+        """Many markets, aggressive mode: an order may vanish before its own turn."""
+        import random
+        def walk(seed,n=1200):
+            r=random.Random(seed);p=100.;o=[]
+            for i in range(n):q=p*math.exp(r.gauss(0,.018));o.append([i*14400,p,max(p,q)*1.006,min(p,q)*.994,q,r.uniform(50,200)]);p=q
+            return o
+        mk={}
+        for k in range(15):b=walk(k);mk[str(k)]=dict(bars=b,signals=B.signals(b),spread=.001,shortable=True,volume=k)
+        for mode in E.MODES:r=B.run(mk,lambda t:(t//(86400*40))%2==0,0,guard=False,lev=5,**E.MODES[mode]);self.assertGreater(len(r["sold"]),20)
+        self.assertEqual(E.MAX_POS,6)
     def test_whole_job(self):
         with tempfile.TemporaryDirectory() as d:
             now=int(time.time())//14400*14400;calls=[]
