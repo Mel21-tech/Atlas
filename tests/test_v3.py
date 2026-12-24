@@ -126,7 +126,7 @@ class Flow(Base):
         a=E.analyze(rows,240,rows[-1][0]+14400);self.assertIsNone(a["choice"]);self.assertIn("trop peu",a["explanation"])
     def test_lessons(self):
         f=lambda **k:S.lesson(**dict(dict(net=-1,frame=240,atr=2,price=100,bar=0,opened=14460,high=101,entry=100,risk=6),**k))
-        self.assertEqual([f(net=1),f(atr=.01),f(frame=60),f(opened=20000),f(high=107),f(),f(high=104),f(high=None)],[None,"calme","court","tard","rendu","faux","retour","retour"])
+        self.assertEqual([f(net=1),f(atr=.01),f(frame=60),f(opened=20000),f(high=107),f(),f(high=104),f(high=None)],[None,"calme","court","tard","rendu","faux","retour","retour"]);self.assertEqual(f(opened=20000,order="Sell Limit"),"faux")
     def test_schedule_puts_tradable_markets_first(self):
         real=time.time;base=(int(real()//14400)*14400)+60
         try:

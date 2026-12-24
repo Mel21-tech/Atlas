@@ -127,11 +127,12 @@ LESSONS={
     "rendu":("le trade était gagnant, puis il a tout rendu.","Gain rendu","Le stop remonte avec le prix, mais assez loin pour laisser vivre la tendance."),
     "faux":("faux départ, le prix n'est jamais vraiment parti dans le bon sens.","Faux départ","Pause de quelques jours sur ce marché après une perte."),
     "retour":("la tendance s'est retournée.","Retournement","Pause de quelques jours sur ce marché après une perte.")}
-def lesson(net,frame,atr,price,bar,opened,high,entry,risk):
+def lesson(net,frame,atr,price,bar,opened,high,entry,risk,order=None):
     if net>=0:return None
     if atr and price and atr/price<.003:return "calme"
     if frame and frame<E.TREND_FRAME:return "court"
-    if opened-bar-frame*60>E.MAX_DELAY:return "tard"
+    waited=order and "Market" not in order  # a waiting order is meant to fill later
+    if not waited and opened-bar-frame*60>E.MAX_DELAY:return "tard"
     if high and risk:
         if high>=entry+risk:return "rendu"
         if high<entry+.3*risk:return "faux"
@@ -162,7 +163,7 @@ def summarize(closed,values,start):
         return sorted(out.values(),key=lambda g:g["net"],reverse=True)
     lessons={}
     for c in closed:
-        k=lesson(c["net"],c["frame"],c["atr"],c["ref"],c["bar"],c["opened"],c["high"],c["entry"],c["risk"])
+        k=lesson(c["net"],c["frame"],c["atr"],c["ref"],c["bar"],c["opened"],c["high"],c["entry"],c["risk"],c["order"])
         if k:
             g=lessons.setdefault(k,dict(name=LESSONS[k][1],rule=LESSONS[k][2],count=0,net=0.0));g["count"]+=1;g["net"]+=c["net"]
     lessons=sorted(lessons.values(),key=lambda g:g["net"])
@@ -221,7 +222,7 @@ class Service:
         """Complete an event with a readable name and sentence, then notify."""
         base=self.cat.get(e["symbol"],{}).get("base",e["symbol"]);e["name"]=label(base)
         if e["type"]=="VENTE":
-            a=e["analysis"];e["lesson"]=lesson(e["net"],a["frame"],a["features"]["atr"],a["features"]["price"],a["bar"],e["opened"],e["high"],e["entry"],e["risk"])
+            a=e["analysis"];e["lesson"]=lesson(e["net"],a["frame"],a["features"]["atr"],a["features"]["price"],a["bar"],e["opened"],e["high"],e["entry"],e["risk"],e.get("order"))
         e["test"]=bool((e.get("analysis") or {}).get("test"));e["plain"]=("Trade test. " if e["test"] else "")+plain(e,e["name"])
         if e["type"]=="ACHAT":self.notify("Atlas parie à la baisse sur "+e["name"] if e.get("side")=="short" else ("Test : Atlas" if e["test"] else "Atlas")+" a pris position sur "+e["name"],e["plain"],e["trade_id"]+"-in")
         elif e["type"]=="VENTE":self.notify(("Gain " if e["net"]>=0 else "Perte ")+signed(e["net"])+" sur "+e["name"],e["plain"],e["trade_id"]+"-out")
