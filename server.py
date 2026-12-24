@@ -118,15 +118,15 @@ def signed(v): return ("+" if v>=0 else "−")+money(abs(v))
 def short_price(v): return (f"{v:.2f}" if v>=1 else f"{v:.6g}").replace(".",",")
 WHY={E.SHORT:"la tendance de fond est baissière et le prix vient de casser son plancher avec du volume",E.TREND:"la tendance de fond est haussière et le prix vient de dépasser son plafond avec du volume","Tendance":"la tendance monte","Cassure":"le prix vient de dépasser un plafond avec beaucoup de volume","Retour à la moyenne":"le prix est anormalement bas par rapport à sa moyenne"}
 END={"Take profit":"l'objectif est atteint","Stop loss":"le prix a touché le seuil de protection","Stop suiveur":"le mouvement s'est inversé, donc le stop suiveur a joué",
-     "Appel de marge":"le prix a trop monté, rachat forcé","Sortie anticipée":"j'ai repéré un problème","Durée maximale":"la durée maximale est écoulée","Limite globale / arrêt manuel":"tu as demandé l'arrêt, ou la limite de perte globale est atteinte"}
+     "Appel de marge":"la perte avait presque mangé la mise, fermeture forcée","Sortie anticipée":"j'ai repéré un problème","Durée maximale":"la durée maximale est écoulée","Limite globale / arrêt manuel":"tu as demandé l'arrêt, ou la limite de perte globale est atteinte"}
 # Every losing trade gets one cause and the rule that now prevents or limits it.
 LESSONS={
     "calme":("le marché ne bougeait pas assez pour payer les frais.","Marché trop calme","Atlas exige maintenant un minimum de mouvement et écarte les jetons collés au dollar."),
     "court":("le trade était trop court, les frais pèsent trop lourd.","Trade trop court","Atlas ne trade plus que sur 4 h, pour viser des mouvements bien plus grands que les frais."),
     "tard":("l'achat est arrivé trop longtemps après le signal.","Achat trop tardif","Au-delà de 45 min, ou si le prix a déjà filé, Atlas laisse passer."),
     "rendu":("le trade était gagnant, puis il a tout rendu.","Gain rendu","Le stop remonte avec le prix, mais assez loin pour laisser vivre la tendance."),
-    "faux":("faux départ, le prix n'est jamais vraiment parti dans le bon sens.","Faux départ","Pause de 5 jours sur ce marché après une perte."),
-    "retour":("la tendance s'est retournée.","Retournement","Pause de 5 jours sur ce marché après une perte.")}
+    "faux":("faux départ, le prix n'est jamais vraiment parti dans le bon sens.","Faux départ","Pause de quelques jours sur ce marché après une perte."),
+    "retour":("la tendance s'est retournée.","Retournement","Pause de quelques jours sur ce marché après une perte.")}
 def lesson(net,frame,atr,price,bar,opened,high,entry,risk):
     if net>=0:return None
     if atr and price and atr/price<.003:return "calme"
@@ -136,6 +136,8 @@ def lesson(net,frame,atr,price,bar,opened,high,entry,risk):
         if high>=entry+risk:return "rendu"
         if high<entry+.3*risk:return "faux"
     return "retour"
+def boost(e):
+    v=e.get("lev") or 1;return f" (multiplicateur ×{v:.1f})".replace(".",",").replace(",0)",")") if v>1 else ""
 def plain(e,name):
     """One simple sentence per trade."""
     if e["type"]=="ORDRE":
@@ -145,9 +147,9 @@ def plain(e,name):
         n=e["analysis"].get("news") or {};extra=""
         if e.get("side")=="short":
             if n.get("known"): extra=" et l'actu est mauvaise" if n["tone"]=="négative" else ", malgré une actu plutôt bonne" if n["factor"]<1 else ""
-            return f"Je parie {money(e['budget'])} sur la baisse de {name} parce que {WHY[E.SHORT]}{extra}. Type d'ordre : {e.get('order')}. Stop loss à {short_price(e['stop'])}, il descend tout seul quand le prix baisse. Take profit à {short_price(e['take'])}."
+            return f"Je parie {money(e['budget'])}{boost(e)} sur la baisse de {name} parce que {WHY[E.SHORT]}{extra}. Type d'ordre : {e.get('order')}. Stop loss à {short_price(e['stop'])}, il descend tout seul quand le prix baisse. Take profit à {short_price(e['take'])}."
         if n.get("known"): extra=" et l'actu est bonne" if n["tone"]=="positive" else ", malgré une actu mitigée" if n["factor"]<1 else " et rien d'inquiétant dans l'actu"
-        return f"J'ai acheté {name} pour {money(e['budget'])} parce que {WHY.get(e['analysis']['choice'],'un signal est validé')}{extra}. "+f"Type d'ordre : {e.get('order') or 'Buy by Market'}. Stop loss à {short_price(e['stop'])}, il remonte tout seul quand le prix monte. Take profit à {short_price(e['take'])}."
+        return f"J'ai acheté {name} pour {money(e['budget'])}{boost(e)} parce que {WHY.get(e['analysis']['choice'],'un signal est validé')}{extra}. "+f"Type d'ordre : {e.get('order') or 'Buy by Market'}. Stop loss à {short_price(e['stop'])}, il remonte tout seul quand le prix monte. Take profit à {short_price(e['take'])}."
     if e["type"]=="VENTE": return (f"J'ai fermé mon pari à la baisse sur {name}" if e.get("side")=="short" else f"J'ai vendu {name}")+f" parce que {END.get(e['reason'],e['reason'])}{' : '+e['note'] if e.get('note') else ''}. Résultat : {signed(e['net'])}."+(" Leçon : "+LESSONS[e["lesson"]][0] if e.get("lesson") else "")
     return e["reason"]
 def summarize(closed,values,start):
@@ -182,7 +184,7 @@ class Service:
         self.lock=threading.RLock();self.started=time.time()
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
-        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True),**store.get("prefs",{}))
+        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True,leverage=1,mode="prudent"),**store.get("prefs",{}));E.set_mode(self.prefs["mode"])
         self.analyst=A.Analyst(store,"" if demo else None);self.past=None;self.past_step="";self.data=None
         self.sources=D.Sources(store);self.seen={};self.health={};self.replays=store.get("replays51",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
@@ -281,6 +283,12 @@ class Service:
             p=json.loads(json.dumps(self.prefs))
             for k in ("memes","guard","shorts"):
                 if k in body:p[k]=body[k] is True
+            if "mode" in body:
+                if body["mode"] not in E.MODES:raise ValueError("Mode invalide")
+                p["mode"]=body["mode"];E.set_mode(p["mode"])
+            if "leverage" in body:
+                if isinstance(body["leverage"],bool) or body["leverage"] not in E.LEVERAGES:raise ValueError("Multiplicateur invalide")
+                p["leverage"]=body["leverage"]
             if "symbol" in body:
                 sym=body["symbol"];lst=body.get("list")
                 if sym not in self.cat or lst not in ("favorites","blacklist","none"):raise ValueError("Préférence invalide")
@@ -298,13 +306,13 @@ class Service:
         now=time.time()
         with self.lock:
             self.quotes=q
-            s=self.store.state(); s["heartbeat"]=now;s["last_error"]="";s["catalog"]=len(self.cat);s["cycle"]+=1
+            s=self.store.state(); s["lev"]=self.prefs["leverage"];s["heartbeat"]=now;s["last_error"]="";s["catalog"]=len(self.cat);s["cycle"]+=1
             before=s["status"]
             es=[self.finish(e) for e in E.manage(s,q,now,datetime.fromtimestamp(now,PARIS).date().isoformat(),self.surveil(s,q,now))]
             es+=[self.finish(e) for e in E.work_orders(s,q,now,lambda k:(self.cat[k]["minimum"],self.cat[k]["decimals"],self.cat[k]["costmin"]),self.recheck)]
             self.benchmark(s,q)
             self.store.save(s,es)
-            if s["status"]=="locked" and before!="locked":self.notify("Atlas s'est verrouillé","Limite de perte atteinte (3 % sur la journée ou 10 % au total). Il n'achète plus rien.","verrou")
+            if s["status"]=="locked" and before!="locked":self.notify("Atlas s'est verrouillé",(("Limite du jour atteinte. Il reprend demain." if s.get("lock")=="jour" else "Limite totale atteinte. Il ne trade plus : relance-le dans Réglages, Nouveau départ.")+" (Limites : {:.0f} % par jour, {:.0f} % au total.)").format(*(100*x for x in E.limits(s["lev"]))),"verrou")
             gap=now-self.last_beat if self.last_beat else 0
             if self.alerted:self.notify("Atlas est reparti","Les cours arrivent de nouveau.","panne")
             elif gap>DOWN_AFTER:self.notify("Atlas a été coupé",f"Il ne tournait plus depuis {round(gap/60)} min. Il vient de repartir.","panne")
@@ -358,6 +366,7 @@ class Service:
                 if up is None:add("Marché global","prudence","Tendance du Bitcoin inconnue pour l'instant.")
                 elif short and up and not self.demo:add("Marché global","bloque","Le Bitcoin est repassé au-dessus de sa moyenne sur 100 jours.")
                 elif not short and not up and self.prefs["guard"]:add("Marché global","bloque","Le Bitcoin est repassé sous sa moyenne sur 100 jours.")
+                elif not short and not up:add("Marché global","prudence","Achat à contre-courant : le Bitcoin est sous sa moyenne sur 100 jours.")
                 else:add("Marché global","ok","Toujours dans le bon sens.")
                 if h.get("shock",0)>p["opened"]:add("Graphique","bloque","Une grosse bougie est partie à contre-sens.")
                 else:add("Graphique","ok","Pas de mouvement violent à contre-sens.")
@@ -372,6 +381,9 @@ class Service:
                     else:add("Géopolitique","ok" if n["level"]=="Normal" else "prudence","Tension mondiale "+{"Extrême":"extrême","Tendu":"élevée","Normal":"habituelle","Inconnu":"inconnue"}[n["level"]]+".")
             if h.get("thin",0)>=2:add("Liquidité","bloque","Presque plus personne n'achète ni ne vend sur ce marché.")
             elif "depth" in h:add("Liquidité","prudence" if h["thin"] else "ok",D.compact(h["depth"])+" disponibles à moins de 1 % du prix.")
+            if sym in q:
+                left=(p["stop"]-q[sym]["ask"] if short else q[sym]["bid"]-p["stop"])/q[sym]["last"]
+                if left<p["risk"]/p["entry"]*.25:add("Stop loss","prudence",f"Le stop loss est tout près, à {max(0,left)*100:.1f} % du prix.".replace(".",",",1))
             if sym not in q:add("Cours","prudence","Pas de cours frais pour ce marché.")
             p["watch"]=dict(at=now,checks=checks,state="sortie" if leave else "attention" if any(c["status"]=="prudence" for c in checks) else "ok")
             if leave:out[sym]=leave
@@ -406,12 +418,12 @@ class Service:
         """Complete the file, then choose an order type. No complete file, no order."""
         side=a["choice"] or a["setup"];short=side==E.SHORT;meta=self.cat[sym]
         lost=max((c["time"] for c in self.store.closed() if c["symbol"]==sym and c["net"]<0),default=0)
-        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion)
+        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion,self.prefs["leverage"])
         a["dossier"]=d
         if now-a["bar"]-a["frame"]*60>E.MAX_DELAY:a["decision"]="REFUS · Trop tard : la bougie est close depuis plus de 45 min";return
         if not d["ready"]:a["decision"]="PAS D'ORDRE · "+d["why"];return
         plan=E.choose_order(a,q)
-        if plan["kind"] in ("stop","stoplimit") and d["warnings"]>1:a["decision"]="J'ATTENDS · le niveau n'est pas encore cassé et le dossier a "+str(d["warnings"])+" points de prudence";return
+        if plan["kind"] in ("stop","stoplimit") and d["warnings"]>E.STOP_WARN:a["decision"]="J'ATTENDS · le niveau n'est pas encore cassé et le dossier a "+str(d["warnings"])+" points de prudence";return
         if plan["kind"]=="market":
             e,why=E.enter(s,sym,q,a,now,meta["minimum"],meta["decimals"],meta["costmin"],d["factor"]);done="ORDRE EXÉCUTÉ · "+E.order_name("market",short)
             if e and s["orders"].get(sym):E.drop(s,sym,"",now)
@@ -426,7 +438,7 @@ class Service:
         if not self.demo and (up is not False if short else self.prefs["guard"] and not up):return "la tendance du marché global a changé"
         n=self.verdict(sym,now)
         if not self.demo and (not n["known"] or n["level"]=="Extrême" and (short or self.cat[sym]["category"]!="Or") or not short and n["own_block"]):return "l'actualité a changé"
-        if sum(E.is_short(p)==short for p in self.store.state()["positions"].values())>=D.MAX_SAME_SIDE:return "déjà assez de positions dans ce sens"
+        if sum(E.is_short(p)==short for p in self.store.state()["positions"].values())>=E.MAX_SAME_SIDE:return "déjà assez de positions dans ce sens"
     def cancel_order(self,sym):
         with self.lock:
             s=self.store.state();e=E.drop(s,sym,"annulé à la main",time.time())
@@ -467,7 +479,7 @@ class Service:
                     opinion=self.analyst.opinion((sym,side,a["bar"]),facts) or dict(avis="prudence",raison="Analyste IA injoignable. "+self.analyst.error)
                 now=time.time()
         with self.lock:
-            s=self.store.state();s.setdefault("orders",{});s["scan_at"]=now;s["scanned"]+=1;s["scan_error"]=""
+            s=self.store.state();s["lev"]=self.prefs["leverage"];s.setdefault("orders",{});s["scan_at"]=now;s["scanned"]+=1;s["scan_error"]=""
             # Reuse only fresh, complete quotes and refuse if any open position is unpriced.
             events=[]; q=self.quotes.get(sym)
             # Guard based on actual paper outcomes. This veto does not alter historical scores.
@@ -527,25 +539,26 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
-            return dict(version="5.2",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            return dict(version="5.3",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,analyst=self.analyst.state(),fee_share=E.FEE_SHARE,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])
+    def config(self):return dict(mode=self.prefs["mode"],lev=self.prefs["leverage"],guard=self.prefs["guard"],shorts=self.prefs["shorts"])
     def backtest_job(self):
         with self.lock:
             ok=sorted((k for k in self.cat if k in self.quotes and not self.cat[k]["pegged"]),key=lambda k:-self.quotes[k]["volume"])[:E.TREND_MARKETS]
             return [dict(symbol=k,base=self.cat[k]["base"],name=label(self.cat[k]["base"]),price=(q:=self.quotes[k])["last"],spread=(q["ask"]-q["bid"])/q["bid"],volume=q["volume"],shortable=self.cat[k]["shortable"]) for k in ok]
     def backtest_loop(self):
         """Real test on two years of prices, weekly, in a separate low-priority process."""
-        out=Path(self.data)/"backtest-53.json"
+        out=Path(self.data)/"backtest-54.json"
         try:self.past=json.loads(out.read_text())
         except (OSError,ValueError):pass
         while self.running:
-            wait=600
+            wait=60
             try:
-                if self.quotes and time.time()-(self.past or {}).get("at",0)>7*86400:
-                    job=Path(self.data)/"backtest-job.json";job.write_text(dumps(dict(cache=str(Path(self.data)/"prices.sqlite"),days=730,markets=self.backtest_job())))
+                if self.quotes and (time.time()-(self.past or {}).get("at",0)>7*86400 or self.past.get("config")!=self.config()):
+                    job=Path(self.data)/"backtest-job.json";job.write_text(dumps(dict(cache=str(Path(self.data)/"prices.sqlite"),days=730,config=self.config(),markets=self.backtest_job())))
                     p=subprocess.Popen([sys.executable,str(BASE/"backtest.py"),str(job),str(out)],preexec_fn=lambda:os.nice(10));limit=time.time()+3*3600;self.past_step="démarrage"
                     while p.poll() is None:
                         if time.time()>limit or not self.running:p.kill();p.wait();break
@@ -719,7 +732,7 @@ def main():
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
     if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop,svc.backtest_loop)]
-    print(f"Atlas 5.2 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    print(f"Atlas 5.3 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

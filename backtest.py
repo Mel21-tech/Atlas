@@ -81,23 +81,23 @@ def walk(row,p,o):
     if p: down=not E.is_short(p)
     else: down=o["short"]==(o["kind"]!="limit")
     return [op,lo,hi,cl] if down else [op,hi,lo,cl]
-def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,full=True,top=None,**const):
+def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,full=True,top=None,guard=True,lev=1,**const):
     """markets: {symbol: dict(bars, signals, spread, shortable, volume)}. up(t): Bitcoin above its 100-day mean?"""
     if top: markets={k:markets[k] for k in sorted(markets,key=lambda k:-markets[k]["volume"])[:top]}
     old={k:getattr(E,k) for k in const}
     for k,v in const.items(): setattr(E,k,v)
-    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset,full)
+    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev)
     finally:
         for k,v in old.items(): setattr(E,k,v)
-def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
-    s=E.fresh();s["orders"]={};index={k:{int(r[0]):i for i,r in enumerate(m["bars"])} for k,m in markets.items()}
+def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
+    total=E.limits(lev)[1];s=E.fresh();s["lev"]=lev;s["orders"]={};index={k:{int(r[0]):i for i,r in enumerate(m["bars"])} for k,m in markets.items()}
     times=sorted({t for k in index for t in index[k] if t>=start});sold=[];lost={};shock=set();curve=[];locks=0;top=E.START;lock_at=None
     spec=lambda k:(0,8,0)
     def side_count(short): return sum(E.is_short(p)==short for p in s["positions"].values())
     def check(sym,o):
         u=up(s["heartbeat"])
-        if u is None or u==o["short"]: return "marché global"
-        if side_count(o["short"])>=4: return "trop de positions"
+        if u is None or (u if o["short"] else guard and not u): return "marché global"
+        if side_count(o["short"])>=E.MAX_SAME_SIDE: return "trop de positions"
     def note(es):
         for e in es:
             if e["type"]=="VENTE":
@@ -105,7 +105,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
                 if e["net"]<0: lost[e["symbol"]]=e["time"]
     for t in times:
         day=time.strftime("%Y-%m-%d",time.gmtime(t));s["heartbeat"]=t;was=s["status"]
-        if s["status"]=="locked" and daily_reset and day!=s["day"] and E.equity(s)>s["peak"]*.9: s["status"]=was="run"
+        if s["status"]=="locked" and daily_reset and day!=s["day"] and E.equity(s)>s["peak"]*(1-total): s["status"]=was="run"
         for sym in list(dict.fromkeys([*s["positions"],*s["orders"]])):
             i=index[sym].get(t)
             if i is None: continue
@@ -132,7 +132,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
             i=index[sym].get(t)
             if i is None: continue
             row=markets[sym]["bars"][i];q[sym]=quote(row[4],markets[sym]["spread"]);u=up(close)
-            if u is not None and u==E.is_short(p): alerts[sym]="marché global"
+            if u is not None and (u if E.is_short(p) else guard and not u): alerts[sym]="marché global"
             elif t>=p["opened"]-STEP and E.shock(row,p["analysis"]["features"]["atr"],E.is_short(p)) and close>p["opened"]: alerts[sym]="grosse bougie"
         if full: s["peak"]=0.0
         note(E.manage(s,q,close,day,alerts))
@@ -141,8 +141,8 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
         found=[(k,index[k].get(t)) for k in markets];found=[(k,i) for k,i in found if i in markets[k]["signals"]] if s["status"]=="run" else []
         for sym,i in sorted(found,key=lambda x:-markets[x[0]]["volume"]):
             m=markets[sym];a=dict(m["signals"][i]);side=a["choice"] or a["setup"];short=side==E.SHORT;u=up(close);f=a["features"]
-            if ("short" if short else "long") not in sides or short and not m["shortable"] or u is None or u==short: continue
-            if side_count(short)>=4 or close-lost.get(sym,-1e12)<E.COOLDOWN or (E.SHORT_STOP if short else E.TREND_STOP)*f["atr"]/f["price"]>=.25: continue
+            if ("short" if short else "long") not in sides or short and not m["shortable"] or u is None or (u if short else guard and not u): continue
+            if side_count(short)>=E.MAX_SAME_SIDE or close-lost.get(sym,-1e12)<E.COOLDOWN or (E.SHORT_STOP if short else E.TREND_STOP)*f["atr"]/f["price"]>=.25: continue
             if fee_share is not None and E.fee_share(f["atr"]/f["price"],short,m["spread"])>fee_share: continue
             qt=quote(f["price"],m["spread"]);plan=E.choose_order(a,qt)
             if kinds and plan["kind"] not in kinds: continue
@@ -151,7 +151,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full):
                 if e: s["orders"].pop(sym,None)
             else: E.place(s,sym,a,plan,1.0,close+MINUTE)
         v=E.equity(s);top=max(top,v)
-        if lock_at is None and v<=top*.9: lock_at=close
+        if lock_at is None and v<=top*(1-total): lock_at=close
         curve.append((close,v))
     return dict(sold=sold,curve=curve,locks=locks,status=s["status"],fees=s["fees"],lock_at=lock_at,open=len(s["positions"]))
 def report(r):
@@ -168,12 +168,13 @@ def split(r,key):
 def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
-VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),("Sans le tri des frais",dict(fee_share=1)),("Tri des frais plus sévère",dict(fee_share=.2)),
-    ("Gain visé 30 $",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 30 $",dict(sides=("long",),GAIN_USD=30.0)),
-    ("Ordres Stop seuls",dict(kinds=("stop","stoplimit"))),("Ordres Market et Limit seuls",dict(kinds=("market","limit"))),("Les 15 plus gros marchés",dict(top=15)),("Les 15 plus gros, gain visé 30 $",dict(top=15,GAIN_USD=30.0))]
+VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),("Tri des frais plus sévère",dict(fee_share=.2)),
+    ("Gain visé 3 fois plus loin",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 3 fois plus loin",dict(sides=("long",),GAIN_USD=30.0)),
+    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur ×5",dict(lev=5)),("Multiplicateur ×10",dict(lev=10)),
+    ("Achats seuls, multiplicateur ×3",dict(sides=("long",),lev=3))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
-    db=Prices(job["cache"]);markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
+    db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
     db.fill("BTC",first,now);days_btc=daily(db.bars("BTC",first,now));reg=E.regime(days_btc)
     for n,m in enumerate(job["markets"]):
         progress(f"{n+1} marchés sur {len(job['markets'])}")
@@ -184,13 +185,14 @@ def main(job,out):
         markets[m["symbol"]]=dict(bars=b,signals=signals(b),spread=max(.0002,min(.005,m["spread"])),shortable=m["shortable"],volume=m["volume"],name=m["name"])
     progress("calcul des résultats")
     if not markets: raise SystemExit("aucun marché")
-    up=lambda t:reg.get(int(t//86400)*86400);base=dict(fee_share=E.FEE_SHARE);rows=[];main_run=None
-    for name,kw in VARIANTS:
+    up=lambda t:reg.get(int(t//86400)*86400);base=dict(E.MODES[cfg.get("mode","prudent")],fee_share=E.FEE_SHARE,lev=cfg.get("lev",1),guard=cfg.get("guard",True),sides=("long","short") if cfg.get("shorts",True) else ("long",));rows=[];main_run=None
+    other="agressif" if cfg.get("mode","prudent")=="prudent" else "prudent"
+    for name,kw in VARIANTS+[("Mode "+other,dict(E.MODES[other],top=60 if other=="prudent" else None)),("Sans protection quand le marché baisse",dict(guard=False)) if base["guard"] else ("Avec la protection quand le marché baisse",dict(guard=True))]:
         r=run(markets,up,start,**dict(base,**kw));rows.append(dict(report(r),name=name))
         if main_run is None: main_run=r
     per=sorted(([markets[k]["name"],*v] for k,v in split(main_run,lambda e:e["symbol"]).items()),key=lambda x:-x[2])
     btc=[r for r in days_btc if r[0]>=start]
-    res=dict(at=time.time(),days=days,markets=len(markets),skipped=skipped,variants=rows,curve=thin(main_run["curve"]),bench=thin([(r[0]+86400,E.START*r[4]/btc[0][1]) for r in btc]),
+    res=dict(at=time.time(),config=cfg,days=days,markets=len(markets),skipped=skipped,variants=rows,curve=thin(main_run["curve"]),bench=thin([(r[0]+86400,E.START*r[4]/btc[0][1]) for r in btc]),
         per_market=per,months=sorted([k,*v[:2]] for k,v in split(main_run,lambda e:time.strftime("%Y-%m",time.gmtime(e["time"]))).items()),reasons=sorted(([k,*v[:2]] for k,v in split(main_run,lambda e:e["reason"]).items()),key=lambda x:-x[1]),
         orders=[[k,*v[:2]] for k,v in split(main_run,lambda e:e["order"]).items()])
     with open(out+".tmp","w") as f: json.dump(res,f,ensure_ascii=False)

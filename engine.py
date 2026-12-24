@@ -38,10 +38,19 @@ WILD=.02             # from this ATR/price, a stop order becomes a stop-limit or
 MAX_ORDERS=8
 FEE_SHARE=.28        # above this share of the risk, fees eat the market: no trade
 BORROW=.0002         # borrowing cost at opening, then every 4 h
-MARGIN_CALL=1.8      # forced buy-back when the price reaches 1.8 x the entry
+MARGIN_CALL=.20      # forced exit when a position is worth less than this share of its stake
+LEVERAGES=(1,2,3,5,10)
+LEV_ROOM=.60         # the stop may cost at most this share of the stake, else the multiplier is lowered
 MAX_DELAY=45*60      # seconds after the candle closed
 MAX_DRIFT=.5         # ATR above the signal price
 COOLDOWN=5*24*3600   # no new entry on a market after a loss
+MAX_SAME_SIDE=4
+MAX_WARN=3           # points of caution allowed in a file
+STOP_WARN=1          # the same, for an order placed before the level breaks
+# "agressif" looks for as many trades as possible: twice the markets and positions.
+MODES={"prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,TREND_VOLUME=1.15,COOLDOWN=5*24*3600,MAX_WARN=3,STOP_WARN=1),
+    "agressif":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=120,TREND_VOLUME=1.0,COOLDOWN=2*24*3600,MAX_WARN=5,STOP_WARN=4)}
+def set_mode(name): globals().update(MODES[name])
 FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12),240:("Tendance longue",42)}
 KINDS=("Tendance","Cassure","Retour à la moyenne")
 def mean(v): return statistics.fmean(v)
@@ -148,15 +157,21 @@ def short_missing(b,i,f):
     if f["volume_ratio"]<TREND_VOLUME: out.append("il n'y a pas assez de volume")
     if f["atr"]/f["price"]<TREND_MIN_ATR: out.append("le marché bouge trop peu pour payer les frais")
     return out
-def unit_loss(px,stop,short):
+def leverage(want,distance):
+    """Multiplier really used: the stop must come well before the forced exit."""
+    return max(1.0,min(float(want),LEV_ROOM/distance))
+def limits(lev):
+    """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
+    return min(.30,.03*lev),min(.50,.10*lev)
+def unit_loss(px,stop,short,lev=1.0):
     """Loss per unit at the stop, all fees included (one day of borrowing for a short)."""
     out=fee_price(stop,"buy" if short else "sell")
-    return out*(1+FEE)-px*(1-FEE)+7*px*BORROW if short else px*(1+FEE)-out*(1-FEE)
-def target(px,stop,short):
+    return out*(1+FEE)-px*(1-FEE)+7*px*BORROW if short else px*(1+FEE)-out*(1-FEE)+7*px*BORROW*(lev-1)/lev
+def target(px,stop,short,lev=1.0):
     """Target price: the net gain is GAIN_USD when the net loss at the stop is RISK_USD."""
-    gain=unit_loss(px,stop,short)*GAIN_USD/RISK_USD
+    gain=unit_loss(px,stop,short,lev)*GAIN_USD/RISK_USD
     if short: return max((px*(1-FEE)-gain-7*px*BORROW)/((1+SLIP)*(1+FEE)),px*.05)
-    return (px*(1+FEE)+gain)/((1-SLIP)*(1-FEE))
+    return (px*(1+FEE)+gain+7*px*BORROW*(lev-1)/lev)/((1-SLIP)*(1-FEE))
 def fee_share(atr,short,spread=0.0):
     """Share of the planned loss that goes to fees (atr as a share of the price)."""
     cost=2*(FEE+SLIP)+spread
@@ -243,12 +258,15 @@ def fresh():
 
 def is_short(p): return p.get("side")=="short"
 def value(p,mark):
-    """Worth of a position. A short is its collateral plus or minus the price move, less borrowing."""
-    return p["qty"]*(2*p["entry"]-mark)-p.get("owed",0) if is_short(p) else p["qty"]*mark
+    """Worth of a position: its stake plus or minus the price move, less borrowing."""
+    return stake(p)+p["qty"]*(mark-p["entry"])*(-1 if is_short(p) else 1)-p.get("owed",0)
+def stake(p): return p.get("margin",p["qty"]*p["entry"])
+def borrowed(p): return p["qty"]*p["entry"]-(0 if is_short(p) else stake(p))
 def settle(p,price):
     """Close at this market price: (execution price, closing fee, cash returned)."""
     px=fee_price(price,"buy" if is_short(p) else "sell");fee=p["qty"]*px*FEE
     return px,fee,value(p,px)-fee
+value_now=value  # manage() has a local of that name
 def equity(s): return s["cash"]+sum(value(p,s["marks"].get(k,p["entry"])) for k,p in s["positions"].items())
 def event(kind,sym,now,reason,**kw):
     return dict(type=kind,symbol=sym,time=now,reason=reason,**kw)
@@ -257,15 +275,19 @@ def manage(s,quotes,now,day,alerts=None):
     events=[]
     for k,q in quotes.items():
         p=s["positions"].get(k);short=p and is_short(p)
-        if short: p["owed"]=p["qty"]*p["entry"]*BORROW*(1+int((now-p["opened"])//14400))
+        if p and borrowed(p)>1e-9: p["owed"]=borrowed(p)*BORROW*(1+int((now-p["opened"])//14400))
         if q["bid"]>0: s["marks"][k]=q["ask"] if short else q["bid"]
     value=equity(s)
-    if s["day"]!=day: s["day"]=day; s["day_start"]=value
+    if s["day"]!=day:
+        s["day"]=day; s["day_start"]=value
+        if s["status"]=="locked" and s.get("lock")=="jour": s["status"]="run"  # the daily limit lasts one day
     # Interruption preserves paper positions; no invented execution for missing quotes.
     all_fresh=all(k in quotes for k in s["positions"])
     if all_fresh:s["peak"]=max(s["peak"],value)
-    blocked=s["status"]=="locked" or (all_fresh and (value<=s["peak"]*.90 or value<=s["day_start"]*.97))
-    if blocked: s["status"]="locked"
+    daily,total=limits(s.get("lev",1));blocked=s["status"]=="locked" or (all_fresh and (value<=s["peak"]*(1-total) or value<=s["day_start"]*(1-daily)))
+    if blocked:
+        if s["status"]!="locked": s["lock"]="total" if value<=s["peak"]*(1-total) else "jour"
+        s["status"]="locked"
     for k,p in list(s["positions"].items()):
         q=quotes.get(k)
         if not q: continue
@@ -273,14 +295,14 @@ def manage(s,quotes,now,day,alerts=None):
         if short:
             bid=q["ask"];p["low"]=min(p["low"],bid);p["high"]=2*p["entry"]-p["low"]  # best move, seen as a rise
             p["stop"]=min(p["stop"],p["low"]+p["trail"])
-            if bid>=p["entry"]*MARGIN_CALL: reason="Appel de marge"
-            elif p["take"] and bid<=p["take"]: reason="Take profit"
+            if p["take"] and bid<=p["take"]: reason="Take profit"
             elif bid>=p["stop"]: reason="Stop suiveur" if p["stop"]<p["initial_stop"] else "Stop loss"
         else: bid=q["bid"]; p["high"]=max(p["high"],bid)
         if not short and not p.get("trail") and p["high"]>=p["entry"]+p["risk"]:
             p["stop"]=max(p["stop"],p["high"]-p["risk"]*1.2)
         if not short and p.get("trail"): p["stop"]=max(p["stop"],p["high"]-p["trail"])
         if s["status"] in ("locked","closing"): reason="Limite globale / arrêt manuel"
+        elif (short or p.get("lev",1)>1) and value_now(p,bid)<=stake(p)*MARGIN_CALL: reason="Appel de marge"
         elif short: pass
         elif bid<=p["stop"]: reason="Stop suiveur" if p["stop"]>p["initial_stop"] else "Stop loss"
         elif p["take"] and bid>=p["take"]: reason="Take profit"
@@ -291,7 +313,7 @@ def manage(s,quotes,now,day,alerts=None):
             px,fee,net=settle(p,bid); fee+=p.get("owed",0)
             s["cash"]+=net; s["fees"]+=fee; pnl=net-p["budget"]
             events.append(event("VENTE",k,now,reason,price=px,quantity=p["qty"],fee=fee,net=pnl,
-                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),order=p.get("order"),note=note,high=p["high"],risk=p["risk"],
+                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),lev=p.get("lev",1),order=p.get("order"),note=note,high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
             del s["positions"][k]
@@ -322,24 +344,25 @@ def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,fact
     bid,ask=q["bid"],q["ask"];f=a["features"];key=sym+":"+str(a["frame"])
     risk=(SHORT_STOP if short else TREND_STOP)*f["atr"] if trend else max(1.6*f["atr"],px*.008)
     if risk>=px*(.25 if trend else .09): return None,"Volatilité excessive"
-    val=equity(s); exposure=sum(p["qty"]*s["marks"].get(k,p["entry"]) for k,p in s["positions"].items())
-    # Risk includes friction; no leverage, POS_CAP per position, MAX_EXPOSURE aggregate.
+    val=equity(s); exposure=sum(stake(p) for p in s["positions"].values())
+    # Risk includes friction; POS_CAP per position, MAX_EXPOSURE aggregate.
     stop=px+risk if short else px-risk
-    if trend:  # the stake follows from the money at risk
-        want=RISK_USD/unit_loss(px,stop,short)*px*(1+FEE);budget=min(want,s["cash"],val*TREND_CAP,max(0,val*MAX_EXPOSURE-exposure))
+    lev=leverage(s.get("lev",1),risk/px) if trend else 1.0
+    if trend:  # the stake follows from the money at risk; the multiplier then scales gain and loss
+        want=RISK_USD/unit_loss(px,stop,short,lev)*px*(1+FEE*lev);budget=min(want,s["cash"],val*TREND_CAP,max(0,val*MAX_EXPOSURE-exposure))
         if budget<want*.5 and budget<val*TREND_CAP*.99: return None,"Plus assez de place dans le portefeuille"
     else: budget=min(s["cash"],val*POS_CAP,max(0,val*MAX_EXPOSURE-exposure),val*.005/(risk/px+2*(FEE+SLIP)))*clamp(factor,0,1)
-    qty=math.floor(budget/(px*(1+FEE))*10**qty_decimals)/10**qty_decimals
-    gross=qty*px; fee=gross*FEE; budget=gross+fee
+    qty=math.floor(budget*lev/(px*(1+FEE*lev))*10**qty_decimals)/10**qty_decimals
+    gross=qty*px; fee=gross*FEE; margin=gross/lev; budget=margin+fee
     if budget<MIN_TRADE or qty< (minimum or 0) or qty<=0 or gross<costmin: return None,"Taille / minimum incompatible avec le portefeuille"
-    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":RISK_USD if trend else val*.005,"estimated_risk":qty*risk+budget*2*(FEE+SLIP),"stop_distance":risk,"take_distance":abs(target(px,stop,short)-px) if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
+    a["plan"]={"spread":(ask-bid)/bid,"budget":budget,"risk_target":RISK_USD*lev if trend else val*.005,"leverage":lev,"estimated_risk":qty*risk+gross*2*(FEE+SLIP),"stop_distance":risk,"take_distance":abs(target(px,stop,short,lev)-px) if trend else 2.3*risk,"reason":"Budget limité par trésorerie, exposition, immobilisation maximale et risque cible."}
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
-    take=target(px,stop,short) if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
+    take=target(px,stop,short,lev) if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
     p=dict(id=trade_id,qty=qty,entry=px,budget=budget,stop=stop,initial_stop=stop,take=take,risk=risk,high=bid,
-           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW if short else 0,order=order_name(order,short),analysis=a)
+           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW if short else (gross-margin)*BORROW if lev>1 else 0,margin=margin,lev=lev,order=order_name(order,short),analysis=a)
     s["positions"][sym]=p; s["marks"][sym]=ask if short else bid
     return event("ACHAT",sym,now,a["explanation"],price=px,quantity=qty,fee=fee,budget=budget,
-        stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],analysis=a),None
+        stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],lev=lev,analysis=a),None
 
 def order_name(kind,short): return ("Sell" if short else "Buy")+{"market":" by Market","limit":" Limit","stop":" Stop","stoplimit":" Stop Limit"}[kind]
 def choose_order(a,q):

@@ -6,8 +6,6 @@ warnings, and nothing is sent.
 import json, os, re, html, time, urllib.parse, urllib.request
 import engine as E
 
-MAX_WARN=3
-MAX_SAME_SIDE=4
 def compact(v):
     for n,u in ((1e12," billions"),(1e9," milliards"),(1e6," millions")):
         if v>=n: return f"{v/n:.1f}".replace(".",",")+u+" $"
@@ -62,7 +60,7 @@ class Sources:
             except Exception as e: self.error="CoinGecko : "+str(e)[:80]
         return dict(c,detail=d)
 
-def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,positions,now,demo=False,opinion=None):
+def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,positions,now,demo=False,opinion=None,lev=1):
     short=side=="short";f=a["features"];out=[]
     def add(name,status,text): out.append(dict(name=name,status=status,text=text))
     price=f["price"];atr=f["atr"]/price
@@ -115,13 +113,13 @@ def build(side,sym,meta,a,quote,book,sources,news,market_up,guard,replay,lost,po
     add("Frais","bloque" if share>E.FEE_SHARE else "ok",f"Les frais pèsent {share*100:.0f} % de la perte prévue"+(f", le maximum est {E.FEE_SHARE*100:.0f} % : ce marché bouge trop peu." if share>E.FEE_SHARE else "."))
     if opinion: add("Avis de l'analyste IA",opinion["avis"],opinion["raison"])
     tr=(replay or {}).get("short" if short else "trades",[]);avg=sum(tr)/len(tr) if tr else 0
-    if lost and now-lost<E.COOLDOWN: add("Passé sur ce marché","bloque","Perte il y a moins de 5 jours : pause.")
+    if lost and now-lost<E.COOLDOWN: add("Passé sur ce marché","bloque","Perte il y a moins de "+str(E.COOLDOWN//86400)+" jours : pause.")
     elif replay is None: add("Passé sur ce marché","manque","Rejeu de la règle pas encore calculé.")
     elif not tr: add("Passé sur ce marché","ok","Aucun cas semblable ces derniers mois.")
     else: add("Passé sur ce marché","prudence" if len(tr)>=2 and avg<-.03 else "ok",f"{len(tr)} cas semblable{'s' if len(tr)>1 else ''} rejoué{'s' if len(tr)>1 else ''} : {avg*100:+.1f} % en moyenne.".replace(".",",",1))
     same=sum(E.is_short(p)==short for p in positions.values());stop=(E.SHORT_STOP if short else E.TREND_STOP)*atr
-    add("Risque","bloque" if same>=MAX_SAME_SIDE or stop>=.25 else "ok",f"Stop loss à {stop*100:.1f} %".replace(".",",")+f" du prix. Perte maximale prévue {E.RISK_USD:.0f} $, gain visé {E.GAIN_USD:.0f} $. {same} position{'s' if same>1 else ''} déjà dans ce sens.")
+    lev=E.leverage(lev,stop);add("Risque","bloque" if same>=E.MAX_SAME_SIDE or stop>=.25 else "ok",f"Stop loss à {stop*100:.1f} %".replace(".",",")+f" du prix. Perte maximale prévue {E.RISK_USD*lev:.0f} $, gain visé {E.GAIN_USD*lev:.0f} $"+(f" (multiplicateur ×{lev:.1f})".replace(".",",").replace(",0)",")") if lev>1 else "")+f". {same} position{'s' if same>1 else ''} déjà dans ce sens.")
     block=[c for c in out if c["status"]=="bloque"];miss=[c for c in out if c["status"]=="manque"];warn=[c for c in out if c["status"]=="prudence"]
-    ready=not block and not miss and len(warn)<=MAX_WARN
-    why="" if ready else (block or miss or [dict(name="Trop de points de prudence",text=str(len(warn))+" sur "+str(MAX_WARN)+" admis.")])[0]
+    ready=not block and not miss and len(warn)<=E.MAX_WARN
+    why="" if ready else (block or miss or [dict(name="Trop de points de prudence",text=str(len(warn))+" sur "+str(E.MAX_WARN)+" admis.")])[0]
     return dict(checks=out,ready=ready,warnings=len(warn),factor=1.0,why=why and why["name"]+" : "+why["text"])
