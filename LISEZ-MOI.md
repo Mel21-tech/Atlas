@@ -122,3 +122,10 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
 - Kraken : https://support.kraken.com/articles/360000919986-public-endpoint-examples-you-can-try-them-directly-in-a-web-browser-
 - Historique OHLCVT : https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data
 - Documentation GitHub Pages : https://docs.github.com/fr/pages/getting-started-with-github-pages/what-is-github-pages
+
+## Mode Expert et correction du test (24 décembre 2026)
+
+- **Mode Expert** : seulement les 20 marchés les plus échangés, 12 positions, 95 % investi au maximum.
+- **Défaut corrigé** : le test sur deux ans choisissait les gros marchés avec les volumes d'aujourd'hui, donc avec une information inconnue à l'époque. Il utilise maintenant les volumes des 24 h précédentes. Le gain de ce réglage sans multiplicateur passe de +205 $ à +118 $ pour 1 000 $ (+119 $ la première année, -12 $ la seconde).
+- **Multiplicateur « Atlas décide »** : ×1 ou ×2 au lieu de ×1 à ×5. Test : +117 $ (+42 $ puis +63 $), recul maximum de 24 %. Jusqu'à ×5 : +91 $ mais 54 % de recul.
+- **Fragile** : avec 30 marchés le résultat est de -24 $, avec 40 de -76 $, avec 10 de +17 $. Les paris à la baisse perdent environ 70 $. La liste de départ ne contient que des cryptos qui existent encore aujourd'hui, ce qui embellit le passé.

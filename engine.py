@@ -45,7 +45,7 @@ FEE_SHARE=.28        # above this share of the risk, fees eat the market: no tra
 BORROW=.0002         # borrowing cost at opening, then every 4 h
 MARGIN_CALL=.20      # forced exit when a position is worth less than this share of its stake
 LEVERAGES=(1,2,3,5,10)
-AUTO=(1,1,2,3)       # multiplier Atlas picks with 0, 1, 2 or 3 good signs
+AUTO=(1,1,1,2)       # multiplier Atlas picks with 0, 1, 2 or 3 good signs
 LEV_ROOM=.60         # the stop may cost at most this share of the stake, else the multiplier is lowered
 MAX_DELAY=45*60      # seconds after the candle closed
 MAX_DRIFT=.5         # ATR above the signal price
@@ -195,7 +195,7 @@ def choose_leverage(s,a,short):
 def limits(lev):
     """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
     if lev=="auto": lev=max(AUTO)
-    return min(.30,.03*lev),min(.50,.10*lev)
+    return round(min(.30,.03*lev),4),round(min(.50,.10*lev),4)
 def unit_loss(px,stop,short,lev=1.0):
     """Loss per unit at the stop, all fees included (one day of borrowing for a short)."""
     out=fee_price(stop,"buy" if short else "sell")
