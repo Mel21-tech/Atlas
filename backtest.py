@@ -170,9 +170,10 @@ def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop plus large",dict(TREND_STOP=4.5)),
-    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur choisi par Atlas",dict(lev="auto")),("Multiplicateur ×5",dict(lev=5)),("Achats seuls, ×1",dict(sides=("long",),lev=1)),
-    ("Les 20 plus gros marchés, ×1",dict(top=20,lev=1)),("Les 20 plus gros, achats seuls",dict(top=20,sides=("long",)))]
+    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop à 4,5 ATR",dict(TREND_STOP=4.5)),("Stop à 6 ATR",dict(TREND_STOP=6.0)),
+    ("10 marchés",dict(top=10)),("30 marchés",dict(top=30)),("40 marchés",dict(top=40)),("60 marchés",dict(top=60)),
+    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur choisi par Atlas",dict(lev="auto")),
+    ("×2 et stop à 4,5 ATR",dict(lev=2,TREND_STOP=4.5)),("Atlas choisit, stop à 4,5 ATR",dict(lev="auto",TREND_STOP=4.5))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
@@ -186,9 +187,8 @@ def main(job,out):
         markets[m["symbol"]]=dict(bars=b,signals=signals(b),spread=max(.0002,min(.005,m["spread"])),shortable=m["shortable"],volume=m["volume"],name=m["name"])
     progress("calcul des résultats")
     if not markets: raise SystemExit("aucun marché")
-    up=lambda t:reg.get(int(t//86400)*86400);base=dict(E.MODES[cfg.get("mode","prudent")],fee_share=E.FEE_SHARE,lev=cfg.get("lev",1),guard=cfg.get("guard",True),sides=("long","short") if cfg.get("shorts",True) else ("long",));rows=[];main_run=None
-    other="agressif" if cfg.get("mode","prudent")=="prudent" else "prudent"
-    for name,kw in VARIANTS+[("Mode "+other,dict(E.MODES[other],top=60 if other=="prudent" else None)),("Sans protection quand le marché baisse",dict(guard=False)) if base["guard"] else ("Avec la protection quand le marché baisse",dict(guard=True))]:
+    up=lambda t:reg.get(int(t//86400)*86400);base=dict(E.MODES[cfg.get("mode","prudent")],fee_share=E.FEE_SHARE,lev=cfg.get("lev",1),guard=cfg.get("guard",True),sides=("long","short") if cfg.get("shorts",True) else ("long",),top=E.TREND_MARKETS);rows=[];main_run=None
+    for name,kw in VARIANTS+[("Sans protection quand le marché baisse",dict(guard=False)) if base["guard"] else ("Avec la protection quand le marché baisse",dict(guard=True))]:
         r=run(markets,up,start,**dict(base,**kw));rows.append(dict(report(r),name=name))
         if main_run is None: main_run=r
     per=sorted(([markets[k]["name"],*v] for k,v in split(main_run,lambda e:e["symbol"]).items()),key=lambda x:-x[2])

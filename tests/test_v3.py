@@ -412,6 +412,6 @@ class Past(unittest.TestCase):
             try:
                 B.main(str(p/"j"),str(p/"o"));n=len(calls);B.main(str(p/"j"),str(p/"o"))
             finally:B.Prices.get=old
-            r=json.loads((p/"o").read_text());self.assertEqual([r["markets"],r["skipped"]],[1,["NOPE","OTHER"]]);self.assertEqual(len(r["variants"]),len(B.VARIANTS)+2);self.assertGreater(r["variants"][0]["count"],0);self.assertLess(len(calls)-n,n/2)
+            r=json.loads((p/"o").read_text());self.assertEqual([r["markets"],r["skipped"]],[1,["NOPE","OTHER"]]);self.assertEqual(len(r["variants"]),len(B.VARIANTS)+1);self.assertGreater(r["variants"][0]["count"],0);self.assertLess(len(calls)-n,n/2)
             self.assertIsNone(E.GAIN_USD)
 if __name__=="__main__":unittest.main(verbosity=1)

@@ -53,7 +53,9 @@ MAX_SAME_SIDE=4
 MAX_WARN=3           # points of caution allowed in a file
 STOP_WARN=1          # the same, for an order placed before the level breaks
 # "agressif" looks for as many trades as possible: twice the markets and positions.
-MODES={"prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,COOLDOWN=2*24*3600,MAX_WARN=3,STOP_WARN=1),
+# "expert" keeps its twelve positions but only the 20 most traded markets.
+MODES={"expert":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=20,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4),
+    "prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,COOLDOWN=2*24*3600,MAX_WARN=3,STOP_WARN=1),
     "agressif":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=120,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4)}
 def set_mode(name): globals().update(MODES[name])
 FRAMES={5:("Court terme",6),15:("Intraday",8),60:("Swing court",12),240:("Tendance longue",42)}
