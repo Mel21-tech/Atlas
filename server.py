@@ -123,7 +123,7 @@ END={"Take profit":"l'objectif est atteint","Stop loss":"le prix a touché le se
 LESSONS={
     "calme":("le marché ne bougeait pas assez pour payer les frais.","Marché trop calme","Atlas exige maintenant un minimum de mouvement et écarte les jetons collés au dollar."),
     "court":("le trade était trop court, les frais pèsent trop lourd.","Trade trop court","Atlas ne trade plus que sur 4 h, pour viser des mouvements bien plus grands que les frais."),
-    "tard":("l'achat est arrivé trop longtemps après le signal.","Achat trop tardif","Au-delà de 45 min, ou si le prix a déjà filé, Atlas laisse passer."),
+    "tard":("l'achat est arrivé trop longtemps après le signal.","Achat trop tardif","Si le prix a déjà filé depuis le signal, Atlas laisse passer."),
     "rendu":("le trade était gagnant, puis il a tout rendu.","Gain rendu","Le stop remonte avec le prix, mais assez loin pour laisser vivre la tendance."),
     "faux":("faux départ, le prix n'est jamais vraiment parti dans le bon sens.","Faux départ","Pause de quelques jours sur ce marché après une perte."),
     "retour":("la tendance s'est retournée.","Retournement","Pause de quelques jours sur ce marché après une perte.")}
@@ -132,7 +132,7 @@ def lesson(net,frame,atr,price,bar,opened,high,entry,risk,order=None):
     if atr and price and atr/price<.003:return "calme"
     if frame and frame<E.TREND_FRAME:return "court"
     waited=order and "Market" not in order  # a waiting order is meant to fill later
-    if not waited and opened-bar-frame*60>E.MAX_DELAY:return "tard"
+    if not waited and opened-bar-frame*60>45*60:return "tard"
     if high and risk:
         if high>=entry+risk:return "rendu"
         if high<entry+.3*risk:return "faux"
@@ -425,7 +425,7 @@ class Service:
         lev=self.prefs["leverage"];lev=E.choose_leverage(s,a,short)[0] if lev=="auto" else lev
         d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion,lev)
         a["dossier"]=d
-        if now-a["bar"]-a["frame"]*60>E.MAX_DELAY:a["decision"]="REFUS · Trop tard : la bougie est close depuis plus de 45 min";return
+        if now-a["bar"]-a["frame"]*60>E.MAX_DELAY:a["decision"]="REFUS · Trop tard : une nouvelle bougie est close";return
         if not d["ready"]:a["decision"]="PAS D'ORDRE · "+d["why"];return
         plan=E.choose_order(a,q)
         if plan["kind"] in ("stop","stoplimit") and d["warnings"]>E.STOP_WARN:a["decision"]="J'ATTENDS · le niveau n'est pas encore cassé et le dossier a "+str(d["warnings"])+" points de prudence";return
@@ -581,7 +581,7 @@ class Service:
             except Exception as e:print("Test sur le passé : "+str(e)[:160],flush=True);wait=3600
             time.sleep(wait)
     def restart(self):
-        with self.lock:self.store.restart();self.health={};self.stats_cache=(0,None)
+        with self.lock:self.store.restart();self.health={};self.seen={};self.queue=[];self.stats_cache=(0,None)
     def control(self,action):
         if action=="restart":return self.restart()
         with self.lock:

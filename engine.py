@@ -47,7 +47,7 @@ MARGIN_CALL=.20      # forced exit when a position is worth less than this share
 LEVERAGES=(1,2,3,5,10,20)
 AUTO=(1,1,1,2)      # multiplier Atlas picks with 0, 1, 2 or 3 good signs
 LEV_ROOM=.60         # the stop may cost at most this share of the stake, else the multiplier is lowered
-MAX_DELAY=45*60      # seconds after the candle closed
+MAX_DELAY=4*3600     # seconds after the candle closed: a signal lives until the next one; MAX_DRIFT guards the price
 MAX_DRIFT=.5         # ATR above the signal price
 COOLDOWN=5*24*3600   # no new entry on a market after a loss
 MAX_SAME_SIDE=4
@@ -365,7 +365,7 @@ def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0,factor=1.0):
     if not 0<bid<=ask or (ask-bid)/bid>.005: return None,"Spread trop large"
     short=a["choice"]==SHORT;px=fee_price(bid,"sell") if short else fee_price(ask,"buy"); f=a["features"]
     trend=short or a["choice"]==TREND
-    if trend and now-a["bar"]-a["frame"]*60>MAX_DELAY: return None,"Trop tard : la bougie est close depuis plus de 45 min"
+    if trend and now-a["bar"]-a["frame"]*60>MAX_DELAY: return None,"Trop tard : une nouvelle bougie est close"
     if short and bid<f["price"]-MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop baissé depuis le signal"
     if short and ask>=f["support"]: return None,"Trop tôt : le prix est repassé au-dessus de son plancher"
     if trend and not short and ask>f["price"]+MAX_DRIFT*f["atr"]: return None,"Trop tard : le prix a déjà trop monté depuis le signal"

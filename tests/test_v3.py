@@ -100,8 +100,12 @@ class Flow(Base):
         self.signal=short;a=self.trade(frame=60);self.assertIn("observation seulement",a["decision"]);self.assertEqual(self.store.state()["positions"],{})
     def test_too_late(self):
         old=self.signal
-        def late(sym):a=old(sym);a["bar"]-=3600;return a
+        def late(sym):a=old(sym);a["bar"]-=4*3600+60;return a
         self.signal=late;self.assertIn("Trop tard",self.trade()["decision"])
+    def test_an_hour_later_is_fine(self):
+        old=self.signal
+        def late(sym):a=old(sym);a["bar"]-=3600;return a
+        self.signal=late;self.assertIn("ORDRE EXÉCUTÉ",self.trade()["decision"])
     def test_stop_follows_and_cooldown(self):
         self.sent();self.trade();s=self.store.state();p=s["positions"]["DEMO-B"]
         self.assertIsNone(p["take"]);self.assertIsNone(p["expires"]);self.assertIn("Pas de plafond de gain",self.store.history(1)[0]["plain"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
@@ -223,6 +227,8 @@ class RiskAndWatch(Base):
         self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],2);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×2 : Bitcoin dans le même sens",e["plain"])
         self.assertIn("multiplicateur ×2",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],991)
         self.assertEqual(self.svc.snapshot()["limits"],(.09,.3));self.svc.quote_cycle()
+    def test_restart_looks_at_every_market_again(self):
+        self.svc.seen={"DEMO-A":(1,1)};self.svc.restart();self.assertEqual(self.svc.seen,{});self.assertEqual(E.MAX_DELAY,4*3600)
     def test_young_market_is_skipped_until_next_candle(self):
         def young(*_):raise ValueError("Historique insuffisant")
         self.svc.queue=[];self.svc.quote_cycle();job=self.svc.pick();self.svc.seen.clear();self.svc.pick=lambda:job;self.svc.feed.bars=young
