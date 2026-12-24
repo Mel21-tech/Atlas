@@ -35,13 +35,22 @@ function go(name){
 document.querySelectorAll('[data-nav]').forEach(x=>x.onclick=()=>go(x.dataset.nav));
 function statusClass(v){return v>=0?'pos':'neg'}
 const kind=e=>e.type==='ORDRE'?e.order.toUpperCase()+' EN ATTENTE':e.type==='ANNULÉ'?e.order.toUpperCase()+' ANNULÉ':e.side==='short'?(e.type==='ACHAT'?'PARI À LA BAISSE':e.type==='VENTE'?'FIN DU PARI':e.type):e.type;
+// One line per trade: name and result. The rest unfolds, and stays open across refreshes.
+const opened=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.row;if(k)e.target.open?opened.add(k):opened.delete(k)},true);
+function row(key,look,name,tag,right,body){return '<details class="entry row '+look+'" data-row="'+esc(key)+'"'+(opened.has(key)?' open':'')+'><summary><span><b>'+esc(name)+'</b>'+tag+'</span>'+right+'</summary>'+body+'</details>'}
+const tagOf=(text,down)=>' <span class="tag'+(down?' down':'')+'">'+esc(text)+'</span>';
+const times=v=>'×'+(Math.round(v*10)/10+'').replace('.',',');
 function entry(e){
- const net=e.type==='VENTE'?'<b class="'+statusClass(e.net)+'">'+esc(money(e.net))+'</b>':e.type==='ACHAT'?'<b>'+esc(money(e.budget))+'</b>':'';
- return '<button class="entry '+(e.type==='ACHAT'?'buy':e.type==='VENTE'?(e.net>=0?'win':'loss'):'')+'" data-event="'+e.id+'"><div class="topline"><b>'+(e.test?'<span class="tag">TEST</span> ':'')+esc(kind(e)+(e.symbol==='—'?'':' · '+(e.name||e.symbol)))+'</b>'+net+'</div><small>'+esc(stamp(e.time))+'</small><p>'+esc(e.plain||e.reason)+'</p></button>';
+ const net=e.type==='VENTE'?'<b class="'+statusClass(e.net)+'">'+esc(signed(e.net))+'</b>':e.type==='ACHAT'?'<b>'+esc(money(e.budget))+'</b>':'',sys=e.symbol==='—';
+ return row('e'+e.id,e.type==='ACHAT'?'buy':e.type==='VENTE'?(e.net>=0?'win':'loss'):'',sys?'Système':e.name||e.symbol,sys?'':' <small>'+esc((e.test?'Test · ':'')+label(e))+'</small>',net||'<small>'+esc(stamp(e.time).slice(0,11))+'</small>','<small>'+esc(stamp(e.time))+'</small><p>'+esc(e.plain||e.reason)+'</p>'+(sys?'':'<button class="ghost" data-event="'+e.id+'">Voir le détail</button>'));
 }
+const label=e=>e.type==='ORDRE'?'Ordre en attente':e.type==='ANNULÉ'?'Ordre annulé':e.side==='short'?(e.type==='ACHAT'?'Pari à la baisse':'Fin du pari'):e.type==='ACHAT'?'Achat':'Vente';
 function attachEvents(el){el.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>openEvent(b.dataset.event))}
 function positionCard(p){
- return '<button class="entry" data-pair="'+esc(p.symbol)+'"><div class="topline"><b>'+(p.side==='short'?'<span class="tag down">BAISSE</span> ':p.analysis.test?'<span class="tag">TEST</span> ':'')+esc(p.label)+(p.lev>1?' <span class="tag">×'+(Math.round(p.lev*10)/10+'').replace('.',',')+'</span>':'')+'</b><b class="'+statusClass(p.net)+'">'+esc(money(p.net))+'</b></div><div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span></div><div class="rowmeta"><span>SL '+esc(price(p.stop))+'</span><span>'+(p.take?'TP '+esc(price(p.take)):p.side==='short'?'Suit la baisse':'Suit la hausse')+'</span></div>'+track(p)+'<p>'+esc(p.analysis.choice)+' · '+esc(p.analysis.style)+'</p>'+watchHtml(p.watch)+'</button>';
+ const warn=p.watch&&p.watch.state!=='ok'?' <i class="eye '+p.watch.state+'"></i>':'';
+ return row('p'+p.symbol,p.net>=0?'win':'loss',p.label,(p.side==='short'?tagOf('BAISSE',true):p.analysis.test?tagOf('TEST'):'')+(p.lev>1?tagOf(times(p.lev)):'')+warn,'<b class="'+statusClass(p.net)+'">'+esc(signed(p.net))+'</b>',
+  track(p)+'<div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span><span>Stop '+esc(price(p.stop))+'</span><span>'+(p.take?'Objectif '+esc(price(p.take)):p.side==='short'?'Suit la baisse':'Suit la hausse')+'</span></div>'+watchHtml(p.watch)+'<button class="ghost" data-pair="'+esc(p.symbol)+'">Voir le graphique</button>');
 }
 // Where the price stands between the stop and the target.
 function track(p){if(p.side==='short'){const end=p.take||Math.min(p.low,p.entry-p.risk),v=Math.round(Math.max(0,Math.min(1,(p.stop-p.mark)/(p.stop-end)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}const v=Math.round(Math.max(0,Math.min(1,(p.mark-p.stop)/((p.take||Math.max(p.high,p.entry+p.risk))-p.stop)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}
@@ -128,7 +137,7 @@ function watchHtml(w){
  return '<div class="watch"><i class="eye '+w.state+'"></i><span class="'+t[1]+'">'+t[0]+'</span>'+(more.length?'<small>'+esc(more.map(c=>c.text).join(' '))+'</small>':'<small>'+esc(w.checks.map(c=>c.name.toLowerCase()).join(', ')||'cours')+' : rien à signaler</small>')+'</div>';
 }
 function orderCard(o){
- return '<div class="entry order '+(o.short?'loss':'buy')+'"><div class="topline"><b><span class="tag'+(o.short?' down':'')+'">'+esc(o.name)+'</span> '+esc(o.label)+'</b><button data-cancel="'+esc(o.symbol)+'" class="ghost">Annuler</button></div><div class="rowmeta"><span>Niveau '+esc(price(o.level))+'</span><span>Actuel '+esc(price(o.mark))+'</span>'+(o.limit?'<span>Limite '+esc(price(o.limit))+'</span>':'')+'</div><div class="rowmeta"><span>SL '+esc(price(o.stop))+'</span><span>'+(o.take?'TP '+esc(price(o.take)):'Gain sans plafond')+'</span></div><p>'+esc(o.why)+'. Expire le '+esc(stamp(o.until).slice(0,11))+'.</p></div>';
+ return row('o'+o.symbol,o.short?'loss':'buy',o.label,o.short?tagOf('BAISSE',true):'','<small>'+esc(o.name)+'</small>','<div class="rowmeta"><span>Niveau '+esc(price(o.level))+'</span><span>Actuel '+esc(price(o.mark))+'</span>'+(o.limit?'<span>Limite '+esc(price(o.limit))+'</span>':'')+'<span>Stop '+esc(price(o.stop))+'</span><span>'+(o.take?'Objectif '+esc(price(o.take)):'Gain sans plafond')+'</span></div><p>'+esc(o.why[0].toUpperCase()+o.why.slice(1))+'. Expire le '+esc(stamp(o.until).slice(0,11))+'.</p><button data-cancel="'+esc(o.symbol)+'" class="ghost">Annuler l’ordre</button>');
 }
 function newsHtml(n){
  if(!n)return '';

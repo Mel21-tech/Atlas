@@ -67,3 +67,5 @@ summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-c
 .next{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;font-size:14px}.next b{color:var(--mint);text-align:right}
 .statusline select{width:auto;max-width:62%;margin:0}.section-title .ghost{min-height:36px}nav button{font-size:11.5px}@media(max-width:400px){nav button{font-size:11px;letter-spacing:0}}
 summary small{white-space:nowrap}.split>div{min-width:0}.fold .bars+h3{margin-top:22px}
+/* One line per trade */
+.row{padding:0}.row>summary{padding:13px 15px;font-size:15px;font-weight:400;min-height:48px}.row>summary>span{min-width:0;margin-right:auto;overflow-wrap:anywhere}.row>summary>b{white-space:nowrap}.row[open]>summary{margin-bottom:0}.row>:not(summary){margin-left:15px;margin-right:15px}.row>.ghost{margin-top:12px;margin-bottom:15px}.row>p:last-child{margin-bottom:15px}.row .eye{display:inline-block;vertical-align:1px}.stack:has(.row){gap:7px}

@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as d:
                 assert page.locator("#brain").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),width
                 page.locator('nav [data-nav=settings]').click();page.get_by_text('Tester un fichier CSV').click();assert page.locator("#csvFile").is_visible()
-                page.locator('nav [data-nav=history]').click();page.wait_for_selector("#journal *")
+                page.locator('nav [data-nav=history]').click();page.wait_for_selector("#journal *");page.locator('#journal summary').first.click();assert page.locator('#journal .row p').first.is_visible()
                 page.locator('#history .seg [data-nav=stats]').click();assert page.locator('#versusChart').is_visible() and page.locator('nav [data-nav=history]').get_attribute('aria-current')=='page'
                 page.locator('nav [data-nav=home]').click()
                 assert not errors,errors
