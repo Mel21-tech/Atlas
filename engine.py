@@ -45,7 +45,7 @@ FEE_SHARE=.28        # above this share of the risk, fees eat the market: no tra
 BORROW=.0002         # borrowing cost at opening, then every 4 h
 MARGIN_CALL=.20      # forced exit when a position is worth less than this share of its stake
 LEVERAGES=(1,2,3,5,10,20)
-AUTO=(1,1,1,20)      # multiplier Atlas picks with 0, 1, 2 or 3 good signs
+AUTO=(1,1,1,2)      # multiplier Atlas picks with 0, 1, 2 or 3 good signs
 LEV_ROOM=.60         # the stop may cost at most this share of the stake, else the multiplier is lowered
 MAX_DELAY=45*60      # seconds after the candle closed
 MAX_DRIFT=.5         # ATR above the signal price
@@ -54,8 +54,8 @@ MAX_SAME_SIDE=4
 MAX_WARN=3           # points of caution allowed in a file
 STOP_WARN=1          # the same, for an order placed before the level breaks
 # "agressif" looks for as many trades as possible: twice the markets and positions.
-# "expert" takes every valid signal on the 20 most traded markets: only the cash limits it.
-MODES={"expert":dict(MAX_POS=99,MAX_EXPOSURE=.95,MAX_ORDERS=99,MAX_SAME_SIDE=99,TREND_MARKETS=20,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4),
+# "expert" keeps its twelve positions but only the 20 most traded markets.
+MODES={"expert":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=20,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4),
     "prudent":dict(MAX_POS=6,MAX_EXPOSURE=.60,MAX_ORDERS=8,MAX_SAME_SIDE=4,TREND_MARKETS=60,COOLDOWN=2*24*3600,MAX_WARN=3,STOP_WARN=1),
     "agressif":dict(MAX_POS=12,MAX_EXPOSURE=.95,MAX_ORDERS=20,MAX_SAME_SIDE=10,TREND_MARKETS=120,COOLDOWN=24*3600,MAX_WARN=5,STOP_WARN=4)}
 def set_mode(name): globals().update(MODES[name])

@@ -557,7 +557,7 @@ class Service:
             return [dict(symbol=k,base=self.cat[k]["base"],name=label(self.cat[k]["base"]),price=(q:=self.quotes[k])["last"],spread=(q["ask"]-q["bid"])/q["bid"],volume=q["volume"],shortable=self.cat[k]["shortable"]) for k in ok]
     def backtest_loop(self):
         """Real test on two years of prices, weekly, in a separate low-priority process."""
-        out=Path(self.data)/"backtest-59.json"
+        out=Path(self.data)/"backtest-60.json"
         try:self.past=json.loads(out.read_text())
         except (OSError,ValueError):pass
         while self.running:

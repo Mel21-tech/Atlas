@@ -134,3 +134,4 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
 
 - Mode Expert : plus de plafond sur le nombre de positions, seul l'argent disponible limite. « Atlas décide » vise ×20 quand les trois signes sont bons, ×1 sinon.
 - Test sur deux ans, 1 000 $ : -365 $ avec ce réglage, -782 $ avec une montée progressive (×1, ×2, ×5, ×20), -983 $ avec ×20 partout, -11 $ sans limite de positions jusqu'à ×2, +93 $ avec 12 positions jusqu'à ×2.
+- Essai annulé le soir même : retour à 12 positions et ×2 au maximum. ×20 reste disponible à la main dans les réglages.
