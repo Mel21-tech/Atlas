@@ -1,4 +1,4 @@
-# ATLAS 5.3 — moteur autonome de simulation
+# ATLAS 5.4 — moteur autonome de simulation
 
 Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé de courtier, aucun ordre réel. Les requêtes à Kraken sont publiques (catalogue, cours, bougies).
 
@@ -26,6 +26,7 @@ Portefeuille initial : **1 000 $ fictifs**. Aucun compte de trading, aucune clé
 - **Multiplicateur (5.3)** : ×1 à ×10 dans Réglages. La mise reste la même, la taille du trade est multipliée, donc le gain et la perte aussi. Il est baissé tout seul si le stop coûtait plus de 60 % de la mise. Fermeture forcée quand il reste 20 % de la mise. Emprunt simulé : 0,02 % toutes les 4 h. Les verrous suivent : 3 % par jour et 10 % au total, multipliés, plafonnés à 30 % et 50 %. En réel, Kraken n'offre pas le même multiplicateur sur toutes les cryptos.
 - **Mode agressif (5.3)** : 120 marchés, 12 positions (10 dans le même sens), 95 % investi au maximum, 20 ordres en attente, pause de 2 jours après une perte, jusqu'à 5 points de prudence. Le mode prudent garde les limites précédentes.
 - **Verrou du jour (5.3)** : il se lève tout seul le lendemain. Le verrou total demande un nouveau départ.
+- **Multiplicateur automatique (5.4)** : un point par signe favorable (Bitcoin dans le même sens, frais sous 16 % du risque, prix à moins de 10 % de sa moyenne 50 jours, achat plutôt que baisse), soit ×1, ×1, ×2, ×3 ou ×5. Divisé par deux si la somme des 5 derniers trades est négative ou si l'IA est réservée, ×10 avec 4 points et des derniers trades gagnants. Signes choisis sur Bitcoin 2013-2025 et quatre cryptos en 2018 : c'est un indice, pas une garantie.
 - **Rejeu** : Atlas rejoue ses règles sur les 4 derniers mois environ des marchés suivis et affiche le résultat dans Stats.
 - **Statistiques**, comparaison avec un achat unique de Bitcoin au départ, explication de chaque trade en une phrase, favoris, liste noire, blocage des memecoins.
 - **Page de connexion** à la place de la fenêtre du navigateur : seul `ATLAS_PASSWORD` sert, `ATLAS_USER` n'est plus utilisé. Changer le mot de passe déconnecte tous les appareils.

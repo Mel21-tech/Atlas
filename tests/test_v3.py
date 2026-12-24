@@ -213,6 +213,12 @@ class RiskAndWatch(Base):
         self.go("long",True,gap=.0005);s=self.store.state();p=s["positions"]["DEMO-B"];p["stop"]=self.svc.quotes["DEMO-B"]["bid"]*.997;p["trail"]=1e9;self.store.save(s,[]);self.svc.quote_cycle();w=self.store.state()["positions"]["DEMO-B"]["watch"]
         self.assertEqual(w["state"],"attention");self.assertIn("stop loss est tout près",w["checks"][-1]["text"])
         self.svc.market_up=lambda t:False;self.svc.prefs["guard"]=False;self.svc.quote_cycle();self.assertIn("contre-courant",str(self.store.state()["positions"]["DEMO-B"]["watch"]))
+    def test_atlas_chooses_its_multiplier(self):
+        f=dict(price=100,atr=4,sma50d=95);A_=lambda up=True,**k:dict(features=dict(f,**k),market_up=up);C=lambda a,short=False,recent=():E.choose_leverage(dict(recent=list(recent)),a,short)[0]
+        self.assertEqual([C(A_()),C(A_(),recent=[9]),C(A_(),recent=[-9]),C(A_(False)),C(A_(False,atr=1)),C(A_(None,atr=1,sma50d=50)),C(A_(False,sma50d=105),True),C(dict(A_(),penalty=True))],[5,10,2,3,2,1,3,2])
+        self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],3);self.assertIn("multiplicateur ×3 : Bitcoin dans le même sens",e["plain"])
+        self.assertIn("multiplicateur ×3",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["recent"][-1],-14)
+        self.assertEqual(self.svc.snapshot()["limits"],(.15,.5));self.svc.quote_cycle()
     def test_modes(self):
         self.addCleanup(E.set_mode,"prudent");self.assertEqual((E.MAX_POS,E.MAX_SAME_SIDE),(6,4));self.svc.set_pref(dict(mode="agressif"));self.assertEqual((E.MAX_POS,E.TREND_MARKETS,E.MAX_SAME_SIDE),(12,120,10));self.assertEqual(self.svc.snapshot()["max_positions"],12)
         self.assertEqual(S.Service(self.store,M.Demo(),True).prefs["mode"],"agressif")

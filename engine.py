@@ -160,8 +160,23 @@ def short_missing(b,i,f):
 def leverage(want,distance):
     """Multiplier really used: the stop must come well before the forced exit."""
     return max(1.0,min(float(want),LEV_ROOM/distance))
+def choose_leverage(s,a,short):
+    """Atlas picks its own multiplier for one trade: (multiplier, reasons).
+    One point per sign that went with better trades on past prices (see LISEZ-MOI.md)."""
+    f=a["features"];atr=f["atr"]/f["price"];good=[];bad=[]
+    def mark(ok,yes,no): (good if ok else bad).append(yes if ok else no)
+    mark(a.get("market_up") is not None and a["market_up"]!=short,"Bitcoin dans le même sens","Bitcoin à contre-sens")
+    mark(fee_share(atr,short)<=.16,"frais légers","frais plus lourds")
+    mark(abs(f["price"]/f["sma50d"]-1)<.10 if f.get("sma50d") else False,"mouvement encore jeune","mouvement déjà avancé")
+    mark(not short,"achat","pari à la baisse, plus fragile")
+    lev=(1,1,2,3,5)[len(good)];recent=sum(s.get("recent",[])[-5:])
+    if a.get("penalty"): lev=max(1,lev//2);bad.append("avis réservé de l'IA")
+    if recent<0: lev=max(1,lev//2);bad.append("derniers trades perdants")
+    elif recent>0 and len(good)==4: lev=10;good.append("derniers trades gagnants")
+    return lev,", ".join((good if lev>1 else bad) or bad)
 def limits(lev):
     """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
+    if lev=="auto": lev=5
     return min(.30,.03*lev),min(.50,.10*lev)
 def unit_loss(px,stop,short,lev=1.0):
     """Loss per unit at the stop, all fees included (one day of borrowing for a short)."""
@@ -316,7 +331,7 @@ def manage(s,quotes,now,day,alerts=None):
                 budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),lev=p.get("lev",1),order=p.get("order"),note=note,high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
-            del s["positions"][k]
+            s["recent"]=(s.get("recent",[])+[pnl])[-5:];del s["positions"][k]
     if s["status"]=="closing" and not s["positions"]: s["status"]="stop"
     return events
 
@@ -347,7 +362,9 @@ def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,fact
     val=equity(s); exposure=sum(stake(p) for p in s["positions"].values())
     # Risk includes friction; POS_CAP per position, MAX_EXPOSURE aggregate.
     stop=px+risk if short else px-risk
-    lev=leverage(s.get("lev",1),risk/px) if trend else 1.0
+    want_lev,lev_why=s.get("lev",1),""
+    if want_lev=="auto" and trend: want_lev,lev_why=choose_leverage(s,a,short)
+    lev=leverage(want_lev,risk/px) if trend else 1.0
     if trend:  # the stake follows from the money at risk; the multiplier then scales gain and loss
         want=RISK_USD/unit_loss(px,stop,short,lev)*px*(1+FEE*lev);budget=min(want,s["cash"],val*TREND_CAP,max(0,val*MAX_EXPOSURE-exposure))
         if budget<want*.5 and budget<val*TREND_CAP*.99: return None,"Plus assez de place dans le portefeuille"
@@ -362,7 +379,7 @@ def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,fact
            opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW if short else (gross-margin)*BORROW if lev>1 else 0,margin=margin,lev=lev,order=order_name(order,short),analysis=a)
     s["positions"][sym]=p; s["marks"][sym]=ask if short else bid
     return event("ACHAT",sym,now,a["explanation"],price=px,quantity=qty,fee=fee,budget=budget,
-        stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],lev=lev,analysis=a),None
+        stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],lev=lev,lev_why=lev_why,analysis=a),None
 
 def order_name(kind,short): return ("Sell" if short else "Buy")+{"market":" by Market","limit":" Limit","stop":" Stop","stoplimit":" Stop Limit"}[kind]
 def choose_order(a,q):

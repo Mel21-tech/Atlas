@@ -138,7 +138,8 @@ def lesson(net,frame,atr,price,bar,opened,high,entry,risk,order=None):
         if high<entry+.3*risk:return "faux"
     return "retour"
 def boost(e):
-    v=e.get("lev") or 1;return f" (multiplicateur ×{v:.1f})".replace(".",",").replace(",0)",")") if v>1 else ""
+    v=e.get("lev") or 1;why=e.get("lev_why")
+    return (" (multiplicateur ×"+f"{v:.1f}".replace(".0","").replace(".",",")+(" : "+why if why else "")+")") if v>1 or why else ""
 def plain(e,name):
     """One simple sentence per trade."""
     if e["type"]=="ORDRE":
@@ -288,7 +289,7 @@ class Service:
                 if body["mode"] not in E.MODES:raise ValueError("Mode invalide")
                 p["mode"]=body["mode"];E.set_mode(p["mode"])
             if "leverage" in body:
-                if isinstance(body["leverage"],bool) or body["leverage"] not in E.LEVERAGES:raise ValueError("Multiplicateur invalide")
+                if body["leverage"]!="auto" and (isinstance(body["leverage"],bool) or body["leverage"] not in E.LEVERAGES):raise ValueError("Multiplicateur invalide")
                 p["leverage"]=body["leverage"]
             if "symbol" in body:
                 sym=body["symbol"];lst=body.get("list")
@@ -419,7 +420,9 @@ class Service:
         """Complete the file, then choose an order type. No complete file, no order."""
         side=a["choice"] or a["setup"];short=side==E.SHORT;meta=self.cat[sym]
         lost=max((c["time"] for c in self.store.closed() if c["symbol"]==sym and c["net"]<0),default=0)
-        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion,self.prefs["leverage"])
+        a["market_up"]=(not short) if self.demo and self.market_up(now) else self.market_up(now);a["penalty"]=bool(opinion and opinion["avis"]=="prudence")
+        lev=self.prefs["leverage"];lev=E.choose_leverage(s,a,short)[0] if lev=="auto" else lev
+        d=D.build("short" if short else "long",sym,meta,a,q,book,self.sources,n,(not short) if self.demo and self.market_up(now) else self.market_up(now),self.prefs["guard"],self.replays.get(sym),lost,s["positions"],now,self.demo,opinion,lev)
         a["dossier"]=d
         if now-a["bar"]-a["frame"]*60>E.MAX_DELAY:a["decision"]="REFUS · Trop tard : la bougie est close depuis plus de 45 min";return
         if not d["ready"]:a["decision"]="PAS D'ORDRE · "+d["why"];return
@@ -540,7 +543,7 @@ class Service:
                 q=self.quotes.get(k)
                 positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
-            return dict(version="5.3",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            return dict(version="5.4",start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
                         orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,analyst=self.analyst.state(),fee_share=E.FEE_SHARE,
@@ -733,7 +736,7 @@ def main():
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
     if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop,svc.backtest_loop)]
-    print(f"Atlas 5.3 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    print(f"Atlas 5.4 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

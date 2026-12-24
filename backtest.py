@@ -70,7 +70,7 @@ def signals(b):
     for i in range(299,len(b)):
         w=b[i-299:i+1];f=E.features(w,299);a=E.analyze_trend(w,f,E.TREND_FRAME,b[i][0]+STEP)
         side=a["choice"] or a["setup"]
-        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["features"]={k:f[k] for k in ("price","atr","support","resistance","sma50d")};out[i]={k:a[k] for k in ("frame","bar","choice","setup","level","features","explanation")}
+        if side and (f["price"]-f["sma50d"])*(-1 if side==E.SHORT else 1)>0: a.pop("chart");a["features"]={k:f[k] for k in ("price","atr","support","resistance","sma50d","volume_ratio","rsi")};out[i]={k:a[k] for k in ("frame","bar","choice","setup","level","features","explanation")}
     return out
 
 # --- portfolio ----------------------------------------------------------
@@ -144,7 +144,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
             if ("short" if short else "long") not in sides or short and not m["shortable"] or u is None or (u if short else guard and not u): continue
             if side_count(short)>=E.MAX_SAME_SIDE or close-lost.get(sym,-1e12)<E.COOLDOWN or (E.SHORT_STOP if short else E.TREND_STOP)*f["atr"]/f["price"]>=.25: continue
             if fee_share is not None and E.fee_share(f["atr"]/f["price"],short,m["spread"])>fee_share: continue
-            qt=quote(f["price"],m["spread"]);plan=E.choose_order(a,qt)
+            a["market_up"]=u;qt=quote(f["price"],m["spread"]);plan=E.choose_order(a,qt)
             if kinds and plan["kind"] not in kinds: continue
             if plan["kind"]=="market": 
                 e,_=E.enter(s,sym,qt,a,close+MINUTE)
@@ -170,7 +170,7 @@ def thin(c,n=240):
 
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),("Tri des frais plus sévère",dict(fee_share=.2)),
     ("Gain visé 3 fois plus loin",dict(GAIN_USD=30.0)),("Achats seuls, gain visé 3 fois plus loin",dict(sides=("long",),GAIN_USD=30.0)),
-    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur ×5",dict(lev=5)),("Multiplicateur ×10",dict(lev=10)),
+    ("Multiplicateur choisi par Atlas",dict(lev="auto")),("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur ×5",dict(lev=5)),("Multiplicateur ×10",dict(lev=10)),
     ("Achats seuls, multiplicateur ×3",dict(sides=("long",),lev=3))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
