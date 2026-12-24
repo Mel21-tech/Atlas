@@ -223,6 +223,10 @@ class RiskAndWatch(Base):
         self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],2);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×2 : Bitcoin dans le même sens",e["plain"])
         self.assertIn("multiplicateur ×2",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],991)
         self.assertEqual(self.svc.snapshot()["limits"],(.09,.3));self.svc.quote_cycle()
+    def test_young_market_is_skipped_until_next_candle(self):
+        def young(*_):raise ValueError("Historique insuffisant")
+        self.svc.queue=[];self.svc.quote_cycle();job=self.svc.pick();self.svc.seen.clear();self.svc.pick=lambda:job;self.svc.feed.bars=young
+        self.svc.scan();self.assertGreater(self.svc.seen[job[0]][0],0);self.assertFalse(self.store.state().get("scan_error"))
     def test_backtest_ranks_markets_with_past_volume_only(self):
         self.assertEqual(B.traded([[0,1,1,1,2.,1.],[1,1,1,1,2.,2.],[2,1,1,1,2.,3.]],2),[2.,6.,10.])
     def test_modes(self):

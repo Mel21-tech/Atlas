@@ -185,7 +185,7 @@ class Service:
         self.store=store; self.feed=feed; self.demo=demo; self.interval=interval
         self.cat={};self.quotes={};self.cat_at=0;self.queue=[];self.scan_index=0;self.priority_index=0;self.urgent=None;self.running=True
         self.lock=threading.RLock();self.started=time.time()
-        self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.last_beat=store.state()["heartbeat"]
+        self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.scan_beat=time.time();self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
         self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True,leverage=1,mode="prudent"),**store.get("prefs",{}));E.set_mode(self.prefs["mode"])
         self.analyst=A.Analyst(store,"" if demo else None);self.past=None;self.past_step="";self.data=None
@@ -320,7 +320,7 @@ class Service:
             if self.alerted:self.notify("Atlas est reparti","Les cours arrivent de nouveau.","panne")
             elif gap>DOWN_AFTER:self.notify("Atlas a été coupé",f"Il ne tournait plus depuis {round(gap/60)} min. Il vient de repartir.","panne")
             self.last_beat=now;self.fail_since=None;self.alerted=False
-            stuck=s["scan_at"] and now-max(s["scan_at"],self.started)>1800
+            stuck=now-max(self.scan_beat,self.started)>1800  # an idle engine is not a stuck one
             if stuck and not self.scan_alerted:self.notify("Atlas n'analyse plus","Aucune analyse depuis 30 min. Regarde les logs sur Railway.","analyse")
             self.scan_alerted=bool(stuck)
             self.daily(s,now)
@@ -463,7 +463,10 @@ class Service:
         if not job:return
         sym,frame=job
         if sym not in self.cat:return
-        rows=self.feed.bars(sym,frame)
+        try:rows=self.feed.bars(sym,frame)
+        except ValueError as e:
+            if "Historique insuffisant" not in str(e):raise
+            size=frame*60;self.seen[sym]=(int(time.time()//size)*size-size,time.time());return  # too young: next candle
         now=time.time()
         if rows[-1][0]+frame*60>now or now-rows[-1][0]>frame*120: raise ValueError("Dernière bougie périmée ou ouverte")
         # Save any fully closed market chart; calculate model independently.
@@ -524,7 +527,7 @@ class Service:
             with self.lock:available=bool(self.quotes)
             if available:
                 try:
-                    self.scan()
+                    self.scan();self.scan_beat=time.time()
                 except Exception as e:
                     with self.lock:
                         s=self.store.state();s["scan_error"]="Analyse non terminée : "+str(e)[:160];self.store.save(s,[])
