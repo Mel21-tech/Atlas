@@ -129,3 +129,8 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
 - **Défaut corrigé** : le test sur deux ans choisissait les gros marchés avec les volumes d'aujourd'hui, donc avec une information inconnue à l'époque. Il utilise maintenant les volumes des 24 h précédentes. Le gain de ce réglage sans multiplicateur passe de +205 $ à +118 $ pour 1 000 $ (+119 $ la première année, -12 $ la seconde).
 - **Multiplicateur « Atlas décide »** : ×1 ou ×2 au lieu de ×1 à ×5. Test : +117 $ (+42 $ puis +63 $), recul maximum de 24 %. Jusqu'à ×5 : +91 $ mais 54 % de recul.
 - **Fragile** : avec 30 marchés le résultat est de -24 $, avec 40 de -76 $, avec 10 de +17 $. Les paris à la baisse perdent environ 70 $. La liste de départ ne contient que des cryptos qui existent encore aujourd'hui, ce qui embellit le passé.
+
+## Multiplicateur jusqu'à ×20, sans limite de trades (24 décembre 2026, choix de Mel)
+
+- Mode Expert : plus de plafond sur le nombre de positions, seul l'argent disponible limite. « Atlas décide » vise ×20 quand les trois signes sont bons, ×1 sinon.
+- Test sur deux ans, 1 000 $ : -365 $ avec ce réglage, -782 $ avec une montée progressive (×1, ×2, ×5, ×20), -983 $ avec ×20 partout, -11 $ sans limite de positions jusqu'à ×2, +93 $ avec 12 positions jusqu'à ×2.
