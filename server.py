@@ -553,11 +553,11 @@ class Service:
     def config(self):return dict(mode=self.prefs["mode"],lev=self.prefs["leverage"],guard=self.prefs["guard"],shorts=self.prefs["shorts"])
     def backtest_job(self):
         with self.lock:
-            ok=sorted((k for k in self.cat if k in self.quotes and not self.cat[k]["pegged"]),key=lambda k:-self.quotes[k]["volume"])[:max(60,E.TREND_MARKETS)]
+            ok=sorted((k for k in self.cat if k in self.quotes and not self.cat[k]["pegged"]),key=lambda k:-self.quotes[k]["volume"])[:120]
             return [dict(symbol=k,base=self.cat[k]["base"],name=label(self.cat[k]["base"]),price=(q:=self.quotes[k])["last"],spread=(q["ask"]-q["bid"])/q["bid"],volume=q["volume"],shortable=self.cat[k]["shortable"]) for k in ok]
     def backtest_loop(self):
         """Real test on two years of prices, weekly, in a separate low-priority process."""
-        out=Path(self.data)/"backtest-56.json"
+        out=Path(self.data)/"backtest-57.json"
         try:self.past=json.loads(out.read_text())
         except (OSError,ValueError):pass
         while self.running:

@@ -81,15 +81,22 @@ def walk(row,p,o):
     if p: down=not E.is_short(p)
     else: down=o["short"]==(o["kind"]!="limit")
     return [op,lo,hi,cl] if down else [op,hi,lo,cl]
-def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,full=True,top=None,guard=True,lev=1,**const):
+def run(markets,up,start,fee_share=None,sides=("long","short"),kinds=None,daily_reset=True,full=True,top=None,guard=True,lev=1,rank=6,**const):
     """markets: {symbol: dict(bars, signals, spread, shortable, volume)}. up(t): Bitcoin above its 100-day mean?"""
-    if top: markets={k:markets[k] for k in sorted(markets,key=lambda k:-markets[k]["volume"])[:top]}
+    # top: only the most traded markets of the last `rank` candles, as known at that moment.
     old={k:getattr(E,k) for k in const}
     for k,v in const.items(): setattr(E,k,v)
-    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev)
+    try: return _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev,top,rank)
     finally:
         for k,v in old.items(): setattr(E,k,v)
-def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
+def traded(b,n):
+    """Dollars traded over the last n candles, at each candle."""
+    out=[];s=0.0
+    for i,r in enumerate(b):
+        s+=r[4]*r[5]-(b[i-n][4]*b[i-n][5] if i>=n else 0);out.append(s)
+    return out
+def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev,most=None,rank=6):
+    flow={k:traded(m["bars"],rank) for k,m in markets.items()}
     total=E.limits(lev)[1];s=E.fresh();s["lev"]=lev;s["orders"]={};index={k:{int(r[0]):i for i,r in enumerate(m["bars"])} for k,m in markets.items()}
     times=sorted({t for k in index for t in index[k] if t>=start});sold=[];lost={};shock=set();curve=[];locks=0;top=E.START;lock_at=None
     spec=lambda k:(0,8,0)
@@ -139,8 +146,8 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev):
         note(E.manage(s,q,close,day,alerts))
         if s["status"]=="locked" and was!="locked": locks+=1
         E.work_orders(s,{},close,spec,check)
-        found=[(k,index[k].get(t)) for k in markets];found=[(k,i) for k,i in found if i in markets[k]["signals"]] if s["status"]=="run" else []
-        for sym,i in sorted(found,key=lambda x:-markets[x[0]]["volume"]):
+        found=[(k,index[k].get(t)) for k in markets];found=sorted(((k,i) for k,i in found if i is not None),key=lambda x:-flow[x[0]][x[1]])[:most]
+        for sym,i in [x for x in found if s["status"]=="run" and x[1] in markets[x[0]]["signals"]]:
             m=markets[sym];a=dict(m["signals"][i]);side=a["choice"] or a["setup"];short=side==E.SHORT;u=up(close);f=a["features"]
             if ("short" if short else "long") not in sides or short and not m["shortable"] or u is None or (u if short else guard and not u): continue
             if side_count(short)>=E.MAX_SAME_SIDE or close-lost.get(sym,-1e12)<E.COOLDOWN or (E.SHORT_STOP if short else E.TREND_STOP)*f["atr"]/f["price"]>=.25: continue
@@ -170,10 +177,12 @@ def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop à 4,5 ATR",dict(TREND_STOP=4.5)),("Stop à 6 ATR",dict(TREND_STOP=6.0)),
-    ("10 marchés",dict(top=10)),("30 marchés",dict(top=30)),("40 marchés",dict(top=40)),("60 marchés",dict(top=60)),
-    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),("Multiplicateur choisi par Atlas",dict(lev="auto")),
-    ("×2 et stop à 4,5 ATR",dict(lev=2,TREND_STOP=4.5)),("Atlas choisit, stop à 4,5 ATR",dict(lev="auto",TREND_STOP=4.5))]
+    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop à 4,5 ATR",dict(TREND_STOP=4.5)),
+    *[(f"{n} marchés, ×1",dict(top=n,lev=1)) for n in (10,20,30,40,60,120)],
+    ("20 marchés sur le volume du mois, ×1",dict(top=20,lev=1,rank=180)),("40 marchés sur le volume du mois, ×1",dict(top=40,lev=1,rank=180)),
+    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),
+    ("Multiplicateur choisi par Atlas, jusqu'à ×2",dict(lev="auto",AUTO=(1,1,1,2))),("Multiplicateur choisi par Atlas, jusqu'à ×3",dict(lev="auto",AUTO=(1,1,2,3))),
+    ("Multiplicateur choisi par Atlas, jusqu'à ×5",dict(lev="auto",AUTO=(1,2,3,5)))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)

@@ -218,10 +218,12 @@ class RiskAndWatch(Base):
         self.svc.market_up=lambda t:False;self.svc.prefs["guard"]=False;self.svc.quote_cycle();self.assertIn("contre-courant",str(self.store.state()["positions"]["DEMO-B"]["watch"]))
     def test_atlas_chooses_its_multiplier(self):
         A_=lambda up=True,atr=2,high=True,**k:dict(dict(features=dict(price=100,atr=atr,high60=high),market_up=up),**k);C=lambda a,short=False,cash=1000.:E.choose_leverage(dict(E.fresh(),cash=cash),a,short)[0]
-        self.assertEqual([C(A_()),C(A_(False)),C(A_(False,5)),C(A_(None,5,False)),C(A_(False),True),C(A_(penalty=True)),C(A_(),cash=800.)],[5,3,2,1,1,2,2])
-        self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],3);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×3 : Bitcoin dans le même sens",e["plain"])
-        self.assertIn("multiplicateur ×3",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],986)
-        self.assertEqual(self.svc.snapshot()["limits"],(.15,.5));self.svc.quote_cycle()
+        self.assertEqual([C(A_()),C(A_(False)),C(A_(False,5)),C(A_(None,5,False)),C(A_(False),True),C(A_(penalty=True)),C(A_(),cash=800.)],[3,2,1,1,1,1,1])
+        self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],2);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×2 : Bitcoin dans le même sens",e["plain"])
+        self.assertIn("multiplicateur ×2",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],986)
+        self.assertEqual(self.svc.snapshot()["limits"],(.09,.3));self.svc.quote_cycle()
+    def test_backtest_ranks_markets_with_past_volume_only(self):
+        self.assertEqual(B.traded([[0,1,1,1,2.,1.],[1,1,1,1,2.,2.],[2,1,1,1,2.,3.]],2),[2.,6.,10.])
     def test_modes(self):
         self.addCleanup(E.set_mode,"prudent");self.assertEqual((E.MAX_POS,E.MAX_SAME_SIDE),(6,4));self.svc.set_pref(dict(mode="agressif"));self.assertEqual((E.MAX_POS,E.TREND_MARKETS,E.MAX_SAME_SIDE),(12,120,10));self.assertEqual(self.svc.snapshot()["max_positions"],12)
         self.assertEqual(S.Service(self.store,M.Demo(),True).prefs["mode"],"agressif")

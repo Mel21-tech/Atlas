@@ -45,6 +45,7 @@ FEE_SHARE=.28        # above this share of the risk, fees eat the market: no tra
 BORROW=.0002         # borrowing cost at opening, then every 4 h
 MARGIN_CALL=.20      # forced exit when a position is worth less than this share of its stake
 LEVERAGES=(1,2,3,5,10)
+AUTO=(1,1,2,3)       # multiplier Atlas picks with 0, 1, 2 or 3 good signs
 LEV_ROOM=.60         # the stop may cost at most this share of the stake, else the multiplier is lowered
 MAX_DELAY=45*60      # seconds after the candle closed
 MAX_DRIFT=.5         # ATR above the signal price
@@ -187,13 +188,13 @@ def choose_leverage(s,a,short):
     if short: return 1,"pari à la baisse, jamais multiplié"
     mark(bool(f.get("high60")),"plus haut de 60 jours","pas encore un plus haut de 60 jours")
     mark(atr<=.03,"marché pas trop agité","marché très agité")
-    lev=(1,2,3,5)[len(good)];worth=equity(s)/max(s.get("peak",START),1)
+    lev=AUTO[len(good)];worth=equity(s)/max(s.get("peak",START),1)
     if a.get("penalty"): lev=max(1,lev//2);bad.append("avis réservé de l'IA")
     if worth<.85: lev=max(1,lev//2);bad.append("portefeuille en recul de plus de 15 %")
     return lev,", ".join((good if lev>1 else bad) or bad)
 def limits(lev):
     """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
-    if lev=="auto": lev=5
+    if lev=="auto": lev=max(AUTO)
     return min(.30,.03*lev),min(.50,.10*lev)
 def unit_loss(px,stop,short,lev=1.0):
     """Loss per unit at the stop, all fees included (one day of borrowing for a short)."""
