@@ -217,7 +217,7 @@ class RiskAndWatch(Base):
         self.assertEqual(w["state"],"attention");self.assertIn("stop loss est tout près",w["checks"][-1]["text"])
         self.svc.market_up=lambda t:False;self.svc.prefs["guard"]=False;self.svc.quote_cycle();self.assertIn("contre-courant",str(self.store.state()["positions"]["DEMO-B"]["watch"]))
     def test_atlas_chooses_its_multiplier(self):
-        self.assertEqual(E.AUTO,(1,1,1,2));self.addCleanup(setattr,E,"AUTO",E.AUTO);E.AUTO=(1,1,2,3)
+        self.assertEqual((E.AUTO,E.leverage(20,.03),E.leverage(20,.06)),((1,2,5,20),20,10));self.addCleanup(setattr,E,"AUTO",E.AUTO);E.AUTO=(1,1,2,3)
         A_=lambda up=True,atr=2,high=True,**k:dict(dict(features=dict(price=100,atr=atr,high60=high),market_up=up),**k);C=lambda a,short=False,cash=1000.:E.choose_leverage(dict(E.fresh(),cash=cash),a,short)[0]
         self.assertEqual([C(A_()),C(A_(False)),C(A_(False,5)),C(A_(None,5,False)),C(A_(False),True),C(A_(penalty=True)),C(A_(),cash=800.)],[3,2,1,1,1,1,1])
         self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],2);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×2 : Bitcoin dans le même sens",e["plain"])

@@ -176,13 +176,18 @@ def split(r,key):
 def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
+OLD=dict(MAX_POS=12,MAX_ORDERS=20,MAX_SAME_SIDE=10)
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec un gain plafonné à 2 fois le risque",dict(GAIN_USD=10.0)),("Stop à 4,5 ATR",dict(TREND_STOP=4.5)),
-    *[(f"{n} marchés, ×1",dict(top=n,lev=1)) for n in (10,20,30,40,60,120)],
-    ("20 marchés sur le volume du mois, ×1",dict(top=20,lev=1,rank=180)),("40 marchés sur le volume du mois, ×1",dict(top=40,lev=1,rank=180)),
-    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),
-    ("Multiplicateur choisi par Atlas, jusqu'à ×2",dict(lev="auto",AUTO=(1,1,1,2))),("Multiplicateur choisi par Atlas, jusqu'à ×3",dict(lev="auto",AUTO=(1,1,2,3))),
-    ("Multiplicateur choisi par Atlas, jusqu'à ×5",dict(lev="auto",AUTO=(1,2,3,5)))]
+    ("Avec les vrais arrêts de sécurité",dict(full=False)),
+    ("12 positions au maximum, multiplicateur jusqu'à ×2",dict(OLD,lev="auto",AUTO=(1,1,1,2))),
+    ("Sans limite de positions, jusqu'à ×2",dict(lev="auto",AUTO=(1,1,1,2))),
+    ("Sans limite de positions, jusqu'à ×5",dict(lev="auto",AUTO=(1,1,2,5))),
+    ("Sans limite de positions, jusqu'à ×10",dict(lev="auto",AUTO=(1,1,3,10))),
+    ("Sans limite de positions, jusqu'à ×20",dict(lev="auto",AUTO=(1,2,5,20))),
+    ("×20 seulement quand tous les signes sont bons, sinon ×1",dict(lev="auto",AUTO=(1,1,1,20))),
+    ("×20 sur tous les trades",dict(lev=20)),
+    ("60 marchés, jusqu'à ×20",dict(top=60,lev="auto",AUTO=(1,2,5,20))),("120 marchés, jusqu'à ×20",dict(top=120,lev="auto",AUTO=(1,2,5,20))),
+    ("120 marchés, sans multiplicateur",dict(top=120,lev=1))]
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
