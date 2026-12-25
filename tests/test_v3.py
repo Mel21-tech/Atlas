@@ -83,10 +83,10 @@ class Base(unittest.TestCase):
         q=self.svc.quotes[sym];p=q["last"]
         return {"choice":E.TREND,"frame":240,"style":"Tendance longue","bar":time.time()-14400-60,"setup":None,"level":p,"features":{"atr":p*.01,"price":p,"resistance":p*.9995,"support":p*.95,"volume_ratio":2,"sma50d":p*.9},"explanation":"x","chart":[],"evidence":[],"cautions":[]}
 class Quick(Base):
-    def feats(self,**k):return dict(dict(price=100.,vol=.01,atr=1.,low72=90.,high168=110.,hour=0.,day=0.,week=0.,up50=True,up7=True,btc50=True,btc7=True,strength=0.),**k)
+    def feats(self,**k):return dict(dict(price=100.,vol=.01,atr=1.,low72=90.,low24=95.,high24=105.,high168=110.,hour=0.,day=0.,week=0.,up50=True,up7=True,btc50=True,btc7=True,strength=0.),**k)
     def test_rules(self):
         r=lambda **k:F.rule(self.feats(**k))
-        self.assertIsNone(r());self.assertEqual(r(btc50=False,low72=101.),F.DROP);self.assertIsNone(r(low72=101.));self.assertEqual(r(high168=99.,strength=2.),F.STRONG);self.assertIsNone(r(high168=99.))
+        self.assertIsNone(r());self.assertEqual(r(btc50=False,btc7=False,low72=101.),F.DROP);self.assertEqual(r(btc50=False,low24=101.),F.DROP);self.assertIsNone(r(btc50=False,btc7=False,low24=101.));self.assertEqual(r(btc50=False,high24=99.),F.REBOUND);self.assertIsNone(r(btc50=False,high24=99.,up50=False));self.assertIsNone(r(low72=101.));self.assertEqual(r(high168=99.,strength=2.),F.STRONG);self.assertIsNone(r(high168=99.))
         self.assertEqual(r(day=-1.5),F.DIP);self.assertIsNone(r(day=-1.5,btc7=False));self.assertEqual(r(hour=3.),F.SPARK_UP);self.assertEqual(r(btc50=False,btc7=False,up50=False,hour=-3.),F.SPARK_DOWN)
     def test_levels_only_use_previous_candles(self):
         import random

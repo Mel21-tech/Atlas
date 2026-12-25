@@ -1,5 +1,7 @@
 """Fast trades on 1 h candles, next to the long trends.
 
+Tiny stakes on purpose: +924 $ on the years used to choose them, then heavy losses on
+June 2025 to December 2026, never seen before (see LISEZ-MOI.md).
 Rules chosen on 408 perpetual contracts, 2020 to May 2025, delisted coins included, on the 30
 most traded at each moment, taker fees, slippage and funding paid (see LISEZ-MOI.md).
 The same rule() serves the live engine and the test on past prices.
@@ -15,23 +17,25 @@ POS=20               # fast positions at the same time
 SPARK_POS=5          # of which "éclair" trades have their own places
 NOTIONAL=3.0         # total size of the fast positions, times the portfolio
 LEVER=5.0            # margin only: the loss at the stop does not change
-RISK=5.0             # dollars lost at the stop
-SPARK_RISK=1.0       # this rule lost a little on past prices: tiny stakes
+RISK=1.0             # dollars lost at the stop
+SPARK_RISK=1.0
 DROP="Cassure rapide à la baisse"
 STRONG="Crypto en forme"
 DIP="Repli dans la hausse"
+REBOUND="Rebond en cours"
 SPARK_UP="Éclair à la hausse"
 SPARK_DOWN="Éclair à la baisse"
 # name: (side, stop, target in stops, hours at most, dollars at risk)
-RULES={DROP:(-1,4,2,72,RISK),STRONG:(1,3,3,72,RISK),DIP:(1,5,1,24,RISK),SPARK_UP:(1,3,2,6,SPARK_RISK),SPARK_DOWN:(-1,3,2,6,SPARK_RISK)}
+RULES={DROP:(-1,4,2,72,RISK),STRONG:(1,3,3,72,RISK),DIP:(1,5,1,24,RISK),REBOUND:(1,4,2,72,RISK),SPARK_UP:(1,3,2,6,SPARK_RISK),SPARK_DOWN:(-1,3,2,6,SPARK_RISK)}
 SPARKS=(SPARK_UP,SPARK_DOWN)
-WHY={DROP:"le Bitcoin est faible et le prix vient de casser son plus bas de 3 jours",STRONG:"cette crypto monte bien plus vite que le Bitcoin et vient de dépasser son plus haut de 7 jours",
+WHY={DROP:"le Bitcoin est faible et le prix vient de casser un plancher récent",REBOUND:"le Bitcoin rebondit et cette crypto solide vient de dépasser son plus haut de 24 h",STRONG:"cette crypto monte bien plus vite que le Bitcoin et vient de dépasser son plus haut de 7 jours",
     DIP:"le prix a reculé en 24 h alors que la tendance reste haussière",SPARK_UP:"le prix vient de bondir en une heure dans le sens de la tendance",SPARK_DOWN:"le prix vient de chuter en une heure dans le sens de la tendance"}
 def rule(f):
     """First matching rule, best one first."""
-    if not f["btc50"] and f["price"]<f["low72"]: return DROP
+    if not f["btc50"] and f["price"]<f["low24" if f["btc7"] else "low72"]: return DROP
     if f["btc50"] and f["price"]>f["high168"] and f["strength"]>1.5: return STRONG
     if f["btc50"] and f["btc7"] and f["up50"] and f["day"]<-1: return DIP
+    if not f["btc50"] and f["btc7"] and f["up50"] and f["price"]>f["high24"]: return REBOUND
     if f["btc50"] and f["btc7"] and f["up50"] and f["hour"]>2.5: return SPARK_UP
     if not f["btc50"] and not f["btc7"] and not f["up50"] and f["hour"]<-2.5: return SPARK_DOWN
 def series(rows,mean50=None):
@@ -46,7 +50,7 @@ def series(rows,mean50=None):
         m50=math.log(mean50) if mean50 else s50/1200 if i>=1199 else None
         if i>=169 and m50 is not None and sq>168e-8:
             v=math.sqrt(sq/168);c=rows[i][4]
-            out[i]=dict(price=c,vol=v,atr=v*c,low72=rows[lo[0]][3],high168=rows[hi[0]][2],hour=(ln[i]-ln[i-1])/v,day=(ln[i]-ln[i-24])/v/24**.5,week=ln[i]-ln[i-168],up50=ln[i]>m50,up7=ln[i]>s7/168)
+            out[i]=dict(price=c,vol=v,atr=v*c,low72=rows[lo[0]][3],low24=min(r[3] for r in rows[i-24:i]),high24=max(r[2] for r in rows[i-24:i]),high168=rows[hi[0]][2],hour=(ln[i]-ln[i-1])/v,day=(ln[i]-ln[i-24])/v/24**.5,week=ln[i]-ln[i-168],up50=ln[i]>m50,up7=ln[i]>s7/168)
         while lo and rows[lo[-1]][3]>=rows[i][3]: lo.pop()
         lo.append(i)
         while hi and rows[hi[-1]][2]<=rows[i][2]: hi.pop()

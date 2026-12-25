@@ -140,11 +140,13 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
 
 - **Frais** : Atlas parie à la hausse et à la baisse avec un multiplicateur, donc avec des contrats à terme. Il simulait pourtant les frais du comptant (0,40 % par ordre). Il simule maintenant ceux des contrats perpétuels Kraken pour les petits comptes : 0,05 % par ordre, plus 0,05 % de glissement et 0,01 % de financement toutes les 8 h. Seules les cryptos qui ont un contrat sur Kraken sont tradées.
 - **Trades rapides** (`fast.py`), bougies d'1 h, 30 cryptos les plus échangées, perte au stop fixée d'avance :
-  - cassure du plus bas de 3 jours quand le Bitcoin est sous sa moyenne de 50 jours ;
+  - cassure du plus bas de 3 jours quand le Bitcoin est sous sa moyenne de 50 jours (plus bas de 24 h pendant un rebond du Bitcoin) ;
+  - pendant ce rebond, achat des cryptos au-dessus de leur moyenne de 50 jours qui dépassent leur plus haut de 24 h : gain moyen faible ;
   - crypto bien plus forte que le Bitcoin qui dépasse son plus haut de 7 jours ;
   - repli de 24 h dans une tendance haussière ;
-  - éclairs, 6 h au maximum, 1 $ de risque : ils perdent un peu dans tous les tests.
-- **Recherche** : 408 contrats perpétuels Binance, juin 2020 à mai 2025, cryptos disparues comprises. Environ 90 règles essayées, donc une part du résultat vient du tri. Tout ce qui visait moins de quelques heures perdait, avec ou sans ordres limites.
+  - éclairs, 6 h au maximum : ils perdent un peu dans tous les tests.
+- **Recherche** : 408 contrats perpétuels Binance, juin 2020 à mai 2025, cryptos disparues comprises. Environ 150 règles essayées, donc une part du résultat vient du tri. Tout ce qui visait moins de quelques heures perdait, avec ou sans ordres limites.
 - **Ce que ça donne** (1 000 $, 5 $ de risque, les trois méthodes sans éclair) : cinq années gagnantes sur six, 2024 perdante. Sur juin 2023 à mai 2025 : +924 $ avec les éclairs, mais 40 % de recul en route.
+- **Échec sur la période jamais vue** : le test en ligne (prix Coinbase, 66 marchés, décembre 2024 à décembre 2026) donne -510 $ pour les trades rapides avec 5 $ de risque et 78 % de recul. Ils montaient encore jusqu'à mai 2025, fin des données de recherche, puis passent d'environ 1 309 $ à 490 $. Les trades lents gagnent +415 $ sur le même test. Depuis la 7.1, les trades rapides risquent donc 1 $ chacun : ils donnent de l'activité et des mesures réelles, pas un gain attendu.
 - Avec les frais du comptant, les mêmes trades perdent tout.
 - Limites de perte : 10 % sur un jour, 50 % au total.
