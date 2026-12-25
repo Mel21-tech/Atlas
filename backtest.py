@@ -5,7 +5,7 @@ waits. Prices: hourly candles from Coinbase's public API, grouped by 4 h, cached
 What the past cannot give is left out: headlines, project sheets, order books.
 """
 import json, math, os, sqlite3, sys, time, urllib.error, urllib.request
-import engine as E
+import engine as E, fast as Q
 
 STEP=E.TREND_FRAME*60
 MINUTE=60
@@ -176,18 +176,34 @@ def split(r,key):
 def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
-OLD=dict(MAX_POS=12,MAX_ORDERS=20,MAX_SAME_SIDE=10)
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec les vrais arrêts de sécurité",dict(full=False)),
-    ("12 positions au maximum, multiplicateur jusqu'à ×2",dict(OLD,lev="auto",AUTO=(1,1,1,2))),
-    ("Sans limite de positions, jusqu'à ×2",dict(lev="auto",AUTO=(1,1,1,2))),
-    ("Sans limite de positions, jusqu'à ×5",dict(lev="auto",AUTO=(1,1,2,5))),
-    ("Sans limite de positions, jusqu'à ×10",dict(lev="auto",AUTO=(1,1,3,10))),
-    ("Sans limite de positions, jusqu'à ×20",dict(lev="auto",AUTO=(1,2,5,20))),
-    ("×20 seulement quand tous les signes sont bons, sinon ×1",dict(lev="auto",AUTO=(1,1,1,20))),
-    ("×20 sur tous les trades",dict(lev=20)),
-    ("60 marchés, jusqu'à ×20",dict(top=60,lev="auto",AUTO=(1,2,5,20))),("120 marchés, jusqu'à ×20",dict(top=120,lev="auto",AUTO=(1,2,5,20))),
-    ("120 marchés, sans multiplicateur",dict(top=120,lev=1))]
+    ("Avec les anciens frais (0,40 %)",dict(FEE=.004,BORROW=.0002)),("Avec les vrais arrêts de sécurité",dict(full=False)),
+    *[(f"{n} marchés",dict(top=n)) for n in (10,30,40,60,120)],
+    ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),
+    ("Multiplicateur choisi par Atlas, jusqu'à ×3",dict(lev="auto",AUTO=(1,1,2,3))),("Multiplicateur choisi par Atlas, jusqu'à ×5",dict(lev="auto",AUTO=(1,2,3,5)))]
+def quick(db,job,start,now,cfg):
+    """The fast rules on the same two years, hour by hour."""
+    first=start//3600-1250;mk={}
+    for m in [dict(base="BTC",symbol="BTC",price=None,category="Crypto")]+[x for x in job["markets"] if x["base"]!="BTC" and x["shortable"] and x.get("category","Crypto")=="Crypto"]:
+        rows=[];flow=[];total=0.0
+        for t,o,h,l,c,v in db.db.execute("SELECT t,o,h,l,c,v FROM hours WHERE base=? AND t>=? AND t<? ORDER BY t",(m["base"],first*3600,now)):
+            if not 0<l<=min(o,c)<=max(o,c)<=h: continue
+            while rows and t-rows[-1][0]>3600: p=rows[-1][4];rows.append((rows[-1][0]+3600,p,p,p,p,0.0))
+            rows.append((t,o,h,l,c,v))
+        if len(rows)<1300 or m["price"] and abs(math.log(rows[-1][4]/m["price"]))>.2: continue
+        for i,r in enumerate(rows): total+=r[4]*r[5]-(rows[i-24][4]*rows[i-24][5] if i>=24 else 0);flow.append(total)
+        feats=Q.series(rows)
+        if m["base"]=="BTC": btc={rows[0][0]//3600+i:x for i,x in enumerate(feats) if x}
+        mk[m["symbol"]]=Q.pack(rows[0][0]//3600,rows,feats,flow,btc)
+    every=tuple(k for k in Q.RULES if (cfg.get("spark",True) or k not in Q.SPARKS) and (cfg.get("shorts",True) or Q.RULES[k][0]>0));s0=start//3600;out=[]
+    for name,kw in [("Trades rapides, réglages actuels",{}),("Sans les éclairs",dict(names=tuple(k for k in every if k not in Q.SPARKS))),("Avec les vrais arrêts de sécurité",dict(limits=E.limits("auto"))),("Mise doublée",dict(lots=2.0)),("Mise divisée par deux",dict(lots=.5)),("20 marchés",dict(top=20)),("50 marchés",dict(top=50)),("Avec les anciens frais (0,40 %)",dict(cost=.009))]:
+        r=Q.run(mk,s0,**dict(dict(names=every),**kw));out.append(Q.report(r,s0,name))
+        if name.startswith("Trades"): curve=thin(r["curve"]);months=sorted([k,*v] for k,v in by_month(r["done"]).items())
+    return dict(variants=out,curve=curve,months=months,markets=len(mk))
+def by_month(done):
+    out={}
+    for x in done: g=out.setdefault(time.strftime("%Y-%m",time.gmtime(x[0]*3600)),[0,0.0]);g[0]+=1;g[1]+=x[1]
+    return out
 def main(job,out):
     now=int(time.time())//STEP*STEP;job=json.load(open(job));days=job.get("days",730);start=now-days*86400;first=start-100*86400
     db=Prices(job["cache"]);cfg=job.get("config") or {};E.set_mode(cfg.get("mode","prudent"));markets={};skipped=[];progress=lambda x:open(out+".step","w").write(x)
@@ -210,6 +226,10 @@ def main(job,out):
     res=dict(at=time.time(),config=cfg,days=days,markets=len(markets),skipped=skipped,variants=rows,curve=thin(main_run["curve"]),bench=thin([(r[0]+86400,E.START*r[4]/btc[0][1]) for r in btc]),
         per_market=per,months=sorted([k,*v[:2]] for k,v in split(main_run,lambda e:time.strftime("%Y-%m",time.gmtime(e["time"]))).items()),reasons=sorted(([k,*v[:2]] for k,v in split(main_run,lambda e:e["reason"]).items()),key=lambda x:-x[1]),
         orders=[[k,*v[:2]] for k,v in split(main_run,lambda e:e["order"]).items()])
+    if cfg.get("fast",True):
+        progress("trades rapides");markets.clear()
+        try: res["fast"]=quick(db,job,start,now,cfg)
+        except Exception as e: print("Test des trades rapides :",repr(e)[:200],flush=True)
     with open(out+".tmp","w") as f: json.dump(res,f,ensure_ascii=False)
     os.replace(out+".tmp",out)
 if __name__=="__main__": main(sys.argv[1],sys.argv[2])

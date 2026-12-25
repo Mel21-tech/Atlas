@@ -34,6 +34,12 @@ class Kraken:
             if r.get("aclass_quote","currency")!="currency": continue
             all_pairs[k]=dict(symbol=k,name=base+"/"+quote,label=label(base),base=base,quote=quote,category="Devise" if base in FOREX else "Or" if base in GOLD else "Crypto",meme=base in MEMES,pegged=base in PEGGED,shortable=bool(r.get("leverage_sell")),minimum=float(r.get("ordermin",0)),decimals=min(12,int(r.get("lot_decimals",8))),costmin=float(r.get("costmin",0)))
         return all_pairs
+    def perps(self):
+        """Coins with a perpetual contract on Kraken: they can be traded both ways."""
+        with urllib.request.urlopen(urllib.request.Request("https://futures.kraken.com/derivatives/api/v3/tickers",headers={"User-Agent":"ATLAS-paper/7.0"}),timeout=15) as r: d=json.loads(r.read(8_000_000))
+        out={RENAME.get(b,b) for t in d.get("tickers",[]) if str(t.get("symbol","")).startswith("PF_") and not t.get("suspended") and t["symbol"].endswith("USD") for b in [t["symbol"][3:-3]]}
+        if len(out)<20: raise RuntimeError("Liste des contrats incomplète")
+        return out
     def quotes(self,cat):
         data=self.get("Ticker"); out={}
         for k,r in data.items():
@@ -87,3 +93,4 @@ class Demo:
         return out
     def bars(self,symbol,frame): return self.series(symbol,frame)
     def depth(self,symbol): return [50000.,50000.]
+    def perps(self): return {"DEMO-"+x for x in "ABCDEF"}

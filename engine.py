@@ -2,7 +2,7 @@
 import math, statistics, time, json
 from dataclasses import dataclass
 
-FEE=.004          # scenario, not an actual fee quote
+FEE=.0005         # taker fee of Kraken perpetual futures, smallest accounts (checked 25/12/2026)
 SLIP=.0005        # assumption per side
 START=1000.     # fictional starting capital
 CURRENCY="USD"
@@ -42,7 +42,7 @@ STOP_ROOM=.25        # ATR allowed between trigger and execution for stop-limit 
 WILD=.02             # from this ATR/price, a stop order becomes a stop-limit order
 MAX_ORDERS=8
 FEE_SHARE=.28        # above this share of the risk, fees eat the market: no trade
-BORROW=.0002         # borrowing cost at opening, then every 4 h
+BORROW=.00005        # funding of the perpetual contract, always charged against us: at opening, then every 4 h
 MARGIN_CALL=.20      # forced exit when a position is worth less than this share of its stake
 LEVERAGES=(1,2,3,5,10,20)
 AUTO=(1,1,1,2)      # multiplier Atlas picks with 0, 1, 2 or 3 good signs
@@ -194,18 +194,18 @@ def choose_leverage(s,a,short):
     return lev,", ".join((good if lev>1 else bad) or bad)
 def limits(lev):
     """Loss limits (one day, total): they widen with the multiplier, or one trade would hit them."""
-    if lev=="auto": lev=max(AUTO)
+    if lev=="auto": return .10,.50  # many trades live together: a tighter limit would cut good days short
     return round(min(.30,.03*lev),4),round(min(.50,.10*lev),4)
 def unit_loss(px,stop,short,lev=1.0):
     """Loss per unit at the stop, all fees included (one day of borrowing for a short)."""
     out=fee_price(stop,"buy" if short else "sell")
-    return out*(1+FEE)-px*(1-FEE)+7*px*BORROW if short else px*(1+FEE)-out*(1-FEE)+7*px*BORROW*(lev-1)/lev
+    return out*(1+FEE)-px*(1-FEE)+7*px*BORROW if short else px*(1+FEE)-out*(1-FEE)+7*px*BORROW
 def target(px,stop,short,lev=1.0):
     """Optional target: the net gain is GAIN_USD when the net loss at the stop is RISK_USD."""
     if not GAIN_USD: return None
     gain=unit_loss(px,stop,short,lev)*GAIN_USD/RISK_USD
     if short: return max((px*(1-FEE)-gain-7*px*BORROW)/((1+SLIP)*(1+FEE)),px*.05)
-    return (px*(1+FEE)+gain+7*px*BORROW*(lev-1)/lev)/((1-SLIP)*(1-FEE))
+    return (px*(1+FEE)+gain+7*px*BORROW)/((1-SLIP)*(1-FEE))
 def fee_share(atr,short,spread=0.0):
     """Share of the planned loss that goes to fees (atr as a share of the price)."""
     cost=2*(FEE+SLIP)+spread
@@ -294,7 +294,8 @@ def value(p,mark):
     """Worth of a position: its stake plus or minus the price move, less borrowing."""
     return stake(p)+p["qty"]*(mark-p["entry"])*(-1 if is_short(p) else 1)-p.get("owed",0)
 def stake(p): return p.get("margin",p["qty"]*p["entry"])
-def borrowed(p): return p["qty"]*p["entry"]-(0 if is_short(p) else stake(p))
+def borrowed(p): return p["qty"]*p["entry"]  # funding is due on the whole contract
+def slow(s): return {k:p for k,p in s["positions"].items() if not p.get("fast")}
 def settle(p,price):
     """Close at this market price: (execution price, closing fee, cash returned)."""
     px=fee_price(price,"buy" if is_short(p) else "sell");fee=p["qty"]*px*FEE
@@ -327,16 +328,16 @@ def manage(s,quotes,now,day,alerts=None):
         reason=None;short=is_short(p)
         if short:
             bid=q["ask"];p["low"]=min(p["low"],bid);p["high"]=2*p["entry"]-p["low"]  # best move, seen as a rise
-            p["stop"]=min(p["stop"],p["low"]+p["trail"])
+            p["stop"]=min(p["stop"],p["low"]+p["trail"]) if p.get("trail") else p["stop"]
             if p["take"] and bid<=p["take"]: reason="Take profit"
             elif bid>=p["stop"]: reason="Stop suiveur" if p["stop"]<p["initial_stop"] else "Stop loss"
         else: bid=q["bid"]; p["high"]=max(p["high"],bid)
-        if not short and not p.get("trail") and p["high"]>=p["entry"]+p["risk"]:
+        if not short and not p.get("trail") and not p.get("fast") and p["high"]>=p["entry"]+p["risk"]:
             p["stop"]=max(p["stop"],p["high"]-p["risk"]*1.2)
         if not short and p.get("trail"): p["stop"]=max(p["stop"],p["high"]-p["trail"])
         if s["status"] in ("locked","closing"): reason="Limite globale / arrêt manuel"
-        elif (short or p.get("lev",1)>1) and value_now(p,bid)<=stake(p)*MARGIN_CALL: reason="Appel de marge"
-        elif short: pass
+        elif (short or p.get("lev",1)>1 or p.get("fast")) and value_now(p,bid)<=stake(p)*MARGIN_CALL: reason="Appel de marge"
+        elif short: reason=reason or ("Durée maximale" if p["expires"] and now>=p["expires"] else None)
         elif bid<=p["stop"]: reason="Stop suiveur" if p["stop"]>p["initial_stop"] else "Stop loss"
         elif p["take"] and bid>=p["take"]: reason="Take profit"
         elif p["expires"] and now>=p["expires"]: reason="Durée maximale"
@@ -346,7 +347,7 @@ def manage(s,quotes,now,day,alerts=None):
             px,fee,net=settle(p,bid); fee+=p.get("owed",0)
             s["cash"]+=net; s["fees"]+=fee; pnl=net-p["budget"]
             events.append(event("VENTE",k,now,reason,price=px,quantity=p["qty"],fee=fee,net=pnl,
-                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),lev=p.get("lev",1),order=p.get("order"),note=note,high=p["high"],risk=p["risk"],
+                budget=p["budget"],entry=p["entry"],exit_stop=p["stop"],take=p["take"],trade_id=p["id"],side=p.get("side","long"),lev=p.get("lev",1),order=p.get("order"),fast=bool(p.get("fast")),note=note,high=p["high"],risk=p["risk"],
                 opened=p["opened"],analysis=p["analysis"],
                 review="Bilan : "+reason+". Durée "+str(round((now-p["opened"])/60))+" min ; résultat net "+f"{pnl:+.2f} $ ({pnl/p['budget']*100:+.2f} %)"+". Comparaison au risque prévu : "+f"{pnl/max(.000001,p['qty']*p['risk']):+.2f} R hors friction de référence."+ " Un résultat isolé ne valide pas la stratégie."))
             del s["positions"][k]
@@ -355,7 +356,7 @@ def manage(s,quotes,now,day,alerts=None):
 
 def enter(s,sym,q,a,now,minimum=None,qty_decimals=8,costmin=0,factor=1.0):
     """factor (0..1) shrinks the size when the news is bad; it can never increase it."""
-    if s["status"]!="run" or sym in s["positions"] or len(s["positions"])>=MAX_POS: return None,"Portefeuille / état"
+    if s["status"]!="run" or sym in s["positions"] or len(slow(s))>=MAX_POS: return None,"Portefeuille / état"
     if any(k not in s["marks"] for k in s["positions"]): return None,"Valorisation incomplète"
     if not a or not a["choice"]: return None,"Pas de signal validé"
     if now-a["bar"]>a["frame"]*60*2 or now<a["bar"]+a["frame"]*60: return None,"Signal périmé ou non clos"
@@ -394,7 +395,7 @@ def open_position(s,sym,q,a,now,px,short,trend,minimum,qty_decimals,costmin,fact
     s["cash"]-=budget; s["fees"]+=fee; s["last_signal"][key]=a["bar"]
     take=target(px,stop,short,lev) if trend else px+2.3*risk; trade_id=sym+"-"+str(int(now*1000))
     p=dict(id=trade_id,qty=qty,entry=px,budget=budget,stop=stop,initial_stop=stop,take=take,risk=risk,high=bid,
-           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW if short else (gross-margin)*BORROW if lev>1 else 0,margin=margin,lev=lev,order=order_name(order,short),analysis=a)
+           opened=now,expires=None if trend else now+FRAMES[a["frame"]][1]*a["frame"]*60,trail=(SHORT_TRAIL if short else TREND_TRAIL)*f["atr"] if trend else None,side="short" if short else "long",low=ask,owed=gross*BORROW,margin=margin,lev=lev,order=order_name(order,short),analysis=a)
     s["positions"][sym]=p; s["marks"][sym]=ask if short else bid
     return event("ACHAT",sym,now,a["explanation"],price=px,quantity=qty,fee=fee,budget=budget,
         stop=stop,take=take,trade_id=trade_id,side=p["side"],order=p["order"],lev=lev,lev_why=lev_why,analysis=a),None
@@ -439,7 +440,7 @@ def work_orders(s,quotes,now,spec,check):
         if (q["ask"]-q["bid"])/q["bid"]>.005: continue  # wait for a normal spread
         why=check(sym,o)
         if why: events.append(drop(s,sym,why,now));continue
-        if len(s["positions"])>=MAX_POS or sym in s["positions"]: continue
+        if len(slow(s))>=MAX_POS or sym in s["positions"]: continue
         price=fee_price(px,"sell" if short else "buy") if o["kind"]=="stop" else px
         a=o["analysis"];a["choice"]=a["choice"] or a["setup"]
         e,why=open_position(s,sym,q,a,now,price,short,True,*spec(sym),o["factor"],o["kind"])

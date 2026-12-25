@@ -4,7 +4,7 @@ from email.utils import format_datetime
 from datetime import datetime,timezone
 from http.server import ThreadingHTTPServer
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]))
-import engine as E, news as N, push as P, server as S, market as M, analyst as A, backtest as B
+import engine as E, fast as F, news as N, push as P, server as S, market as M, analyst as A, backtest as B
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 NOW=time.time()
@@ -73,7 +73,7 @@ class Base(unittest.TestCase):
         if news and not self.svc.items:self.svc.items=items(QUIET,"monde");self.svc.world=N.climate(self.svc.items,[],NOW)
         self.svc.news_at=time.time()
     def setUp(self):
-        self.dir=tempfile.TemporaryDirectory();self.store=S.Store(pathlib.Path(self.dir.name)/"t.sqlite");self.svc=S.Service(self.store,M.Demo(),True);self.svc.quote_cycle()
+        self.dir=tempfile.TemporaryDirectory();self.store=S.Store(pathlib.Path(self.dir.name)/"t.sqlite");self.svc=S.Service(self.store,M.Demo(),True);self.svc.prefs["fast"]=False;self.svc.quote_cycle()
     def tearDown(self):self.store.db.close();self.dir.cleanup()
     def sent(self):
         out=[]
@@ -82,6 +82,37 @@ class Base(unittest.TestCase):
     def signal(self,sym):
         q=self.svc.quotes[sym];p=q["last"]
         return {"choice":E.TREND,"frame":240,"style":"Tendance longue","bar":time.time()-14400-60,"setup":None,"level":p,"features":{"atr":p*.01,"price":p,"resistance":p*.9995,"support":p*.95,"volume_ratio":2,"sma50d":p*.9},"explanation":"x","chart":[],"evidence":[],"cautions":[]}
+class Quick(Base):
+    def feats(self,**k):return dict(dict(price=100.,vol=.01,atr=1.,low72=90.,high168=110.,hour=0.,day=0.,week=0.,up50=True,up7=True,btc50=True,btc7=True,strength=0.),**k)
+    def test_rules(self):
+        r=lambda **k:F.rule(self.feats(**k))
+        self.assertIsNone(r());self.assertEqual(r(btc50=False,low72=101.),F.DROP);self.assertIsNone(r(low72=101.));self.assertEqual(r(high168=99.,strength=2.),F.STRONG);self.assertIsNone(r(high168=99.))
+        self.assertEqual(r(day=-1.5),F.DIP);self.assertIsNone(r(day=-1.5,btc7=False));self.assertEqual(r(hour=3.),F.SPARK_UP);self.assertEqual(r(btc50=False,btc7=False,up50=False,hour=-3.),F.SPARK_DOWN)
+    def test_levels_only_use_previous_candles(self):
+        import random
+        g=random.Random(3);p=100.;rows=[]
+        for i in range(1500):
+            o=p;p*=math.exp(g.gauss(0,.01));rows.append([i*3600,o,max(o,p)*1.001,min(o,p)*.999,p,1.])
+        f=F.series(rows)[-1];self.assertAlmostEqual(f["low72"],min(r[3] for r in rows[-73:-1]));self.assertAlmostEqual(f["high168"],max(r[2] for r in rows[-169:-1]))
+        r=[math.log(b[4]/a[4]) for a,b in zip(rows[-169:],rows[-168:])];self.assertAlmostEqual(f["vol"],math.sqrt(sum(x*x for x in r)/168));short=F.series(rows[-420:],math.exp(sum(math.log(r[4]) for r in rows[-1200:])/1200))[-1]
+        for k in f:self.assertAlmostEqual(float(f[k]),float(short[k]),places=7)
+    def go(self,name,sym="DEMO-B"):
+        s=self.store.state();q=self.svc.quotes[sym];p=q["last"];a=F.analysis(name,self.feats(price=p,atr=p*.01),int(time.time()//3600)*3600-3600,time.time(),[]);e,why=F.enter(s,sym,q,a,time.time());return s,e,why
+    def test_loss_and_gain_are_known_in_advance(self):
+        for name,(side,stop,take,hours,risk) in F.RULES.items():
+            for hit in ("stop","take"):
+                s,e,why=self.go(name);self.assertIsNone(why);p=s["positions"]["DEMO-B"];self.assertAlmostEqual(E.equity(s)-1000,-e["fee"]-p["qty"]*(self.svc.quotes["DEMO-B"]["ask"]-self.svc.quotes["DEMO-B"]["bid"])-p["qty"]*p["entry"]*E.SLIP,delta=.2)
+                x=p[hit];q={"DEMO-B":dict(bid=x,ask=x,last=x)};es=E.manage(s,q,time.time()+60,"x");self.assertEqual(es[0]["reason"],"Stop loss" if hit=="stop" else "Take profit",name);self.assertTrue(es[0]["fast"])
+                self.assertAlmostEqual(es[0]["net"],-risk if hit=="stop" else risk*take,delta=risk*.25);self.assertAlmostEqual(s["cash"]-1000,es[0]["net"],places=6);self.svc.finish(es[0]);self.assertEqual(es[0].get("lesson"),"rapide" if hit=="stop" else None)
+    def test_closed_on_time(self):
+        for name in F.RULES:
+            s,e,_=self.go(name);q={"DEMO-B":self.svc.quotes["DEMO-B"]};self.assertEqual(E.manage(s,q,time.time()+3600*e["hours"]-9,"x"),[]);self.assertEqual(E.manage(s,q,time.time()+3600*e["hours"]+9,"x")[0]["reason"],"Durée maximale")
+    def test_scan_trades_on_its_own_and_leaves_room_for_long_trends(self):
+        self.svc.prefs["fast"]=True;self.svc.news_at=time.time();old=F.rule;F.rule=lambda f:F.DROP;self.addCleanup(setattr,F,"rule",old);old2=time.time
+        S.time.time=lambda:old2()//3600*3600+60;self.addCleanup(setattr,S.time,"time",old2);self.svc.quote_cycle()
+        for _ in range(7):self.svc.scan()
+        s=self.store.state();self.assertGreaterEqual(len(F.held(s)),5);self.assertEqual(E.slow(s),{});e=self.store.history(1)[0];self.assertIn("rapide à la baisse",e["plain"]);self.svc.quote_cycle();self.svc.snapshot()
+        self.assertEqual(s["last_signal"]["DEMO-A:60"],s["positions"]["DEMO-A"]["analysis"]["bar"])
 class Flow(Base):
     def trade(self,sym="DEMO-B",frame=240):
         old=E.analyze;E.analyze=lambda *a:self.signal(sym);self.svc.pick=lambda:(sym,frame)
@@ -184,7 +215,7 @@ class Shorts(Base):
         s=self.store.state();s["peak"]=s["day_start"]=1;self.store.save(s,[]);self.assertEqual(self.close(1.9)[2][0]["reason"],"Appel de marge")
     def test_borrowing_cost_grows(self):
         self.short();s=self.store.state();p=s["positions"]["DEMO-B"];p["opened"]-=3*14400;q=dict(bid=p["entry"],ask=p["entry"])
-        E.manage(s,{"DEMO-B":q},time.time(),s["day"]);self.assertAlmostEqual(s["positions"]["DEMO-B"]["owed"],p["qty"]*p["entry"]*.0002*4)
+        E.manage(s,{"DEMO-B":q},time.time(),s["day"]);self.assertAlmostEqual(s["positions"]["DEMO-B"]["owed"],p["qty"]*p["entry"]*E.BORROW*4)
     def test_guards(self):
         p=self.svc.quotes["DEMO-B"]["last"]
         self.assertIn("Tendance sur 50 jours",self.short(sma50d=p*.9)["decision"])
@@ -226,7 +257,7 @@ class RiskAndWatch(Base):
         self.assertEqual([C(A_()),C(A_(False)),C(A_(False,5)),C(A_(None,5,False)),C(A_(False),True),C(A_(penalty=True)),C(A_(),cash=800.)],[3,2,1,1,1,1,1])
         self.svc.set_pref(dict(leverage="auto"));self.go("long",True,atr=.03,gap=.0005);p=self.store.state()["positions"]["DEMO-B"];e=self.store.history(1)[0];self.assertEqual(p["lev"],2);self.assertEqual(p["side"],"long");self.assertIn("multiplicateur ×2 : Bitcoin dans le même sens",e["plain"])
         self.assertIn("multiplicateur ×2",str(p["analysis"]["dossier"]["checks"]));s=self.store.state();E.manage(s,{"DEMO-B":dict(bid=p["stop"],ask=p["stop"])},time.time(),s["day"]);self.assertLess(s["cash"],991)
-        self.assertEqual(self.svc.snapshot()["limits"],(.09,.3));self.svc.quote_cycle()
+        self.assertEqual(self.svc.snapshot()["limits"],(.1,.5));self.svc.quote_cycle()
     def test_restart_looks_at_every_market_again(self):
         self.svc.seen={"DEMO-A":(1,1)};self.svc.restart();self.assertEqual(self.svc.seen,{});self.assertEqual(E.MAX_DELAY,4*3600)
     def test_young_market_is_skipped_until_next_candle(self):
@@ -335,6 +366,7 @@ class Login(Base):
         finally:srv.shutdown();srv.server_close()
 class FeesAndRestart(Base):
     def test_calm_markets_are_refused(self):
+        self.addCleanup(setattr,E,"FEE",E.FEE);E.FEE=.004
         a=Orders.go(self,"long",True,atr=.007,gap=.0005)[0];self.assertIn("PAS D'ORDRE · Frais",a["decision"])
         self.assertAlmostEqual(E.fee_share(.01,False,.001),.01/.04)
     def test_restart(self):

@@ -135,3 +135,16 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
 - Mode Expert : plus de plafond sur le nombre de positions, seul l'argent disponible limite. « Atlas décide » vise ×20 quand les trois signes sont bons, ×1 sinon.
 - Test sur deux ans, 1 000 $ : -365 $ avec ce réglage, -782 $ avec une montée progressive (×1, ×2, ×5, ×20), -983 $ avec ×20 partout, -11 $ sans limite de positions jusqu'à ×2, +93 $ avec 12 positions jusqu'à ×2.
 - Essai annulé le soir même : retour à 12 positions et ×2 au maximum. ×20 reste disponible à la main dans les réglages.
+
+## Version 7.0 : trades rapides et vrais frais (25 décembre 2026)
+
+- **Frais** : Atlas parie à la hausse et à la baisse avec un multiplicateur, donc avec des contrats à terme. Il simulait pourtant les frais du comptant (0,40 % par ordre). Il simule maintenant ceux des contrats perpétuels Kraken pour les petits comptes : 0,05 % par ordre, plus 0,05 % de glissement et 0,01 % de financement toutes les 8 h. Seules les cryptos qui ont un contrat sur Kraken sont tradées.
+- **Trades rapides** (`fast.py`), bougies d'1 h, 30 cryptos les plus échangées, perte au stop fixée d'avance :
+  - cassure du plus bas de 3 jours quand le Bitcoin est sous sa moyenne de 50 jours ;
+  - crypto bien plus forte que le Bitcoin qui dépasse son plus haut de 7 jours ;
+  - repli de 24 h dans une tendance haussière ;
+  - éclairs, 6 h au maximum, 1 $ de risque : ils perdent un peu dans tous les tests.
+- **Recherche** : 408 contrats perpétuels Binance, juin 2020 à mai 2025, cryptos disparues comprises. Environ 90 règles essayées, donc une part du résultat vient du tri. Tout ce qui visait moins de quelques heures perdait, avec ou sans ordres limites.
+- **Ce que ça donne** (1 000 $, 5 $ de risque, les trois méthodes sans éclair) : cinq années gagnantes sur six, 2024 perdante. Sur juin 2023 à mai 2025 : +924 $ avec les éclairs, mais 40 % de recul en route.
+- Avec les frais du comptant, les mêmes trades perdent tout.
+- Limites de perte : 10 % sur un jour, 50 % au total.
