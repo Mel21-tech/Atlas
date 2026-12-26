@@ -5,9 +5,10 @@ const money=v=>Number.isFinite(v)?v.toLocaleString('fr-FR',{style:'currency',cur
 const price=v=>Number.isFinite(v)?v.toLocaleString('fr-FR',{maximumFractionDigits:v<1?8:4}):'—';
 const pct=v=>Number.isFinite(v)?(v*100).toFixed(2).replace('.',',')+' %':'—';
 const stamp=t=>t?new Date(t*1000).toLocaleString('fr-FR',{timeZone:'Europe/Paris',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+const wait=()=>{const n=state?.fast?36e5:144e5;return n-Date.now()%n};
 const nextCandle=()=>new Date((Math.floor(Date.now()/(state?.fast?36e5:144e5))+1)*(state?.fast?36e5:144e5)).toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'}).replace(':',' h ');
 const date=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Paris'}).format(new Date(t*1000));
-const fmtStatus={run:'Autonome',pause:'Entrées suspendues',closing:'Liquidation en attente',stop:'Arrêté',locked:'Verrou de risque'};
+const fmtStatus={run:'En marche',pause:'En pause',closing:'Vente en cours',stop:'Arrêté',locked:'Bloqué par la limite de perte'};
 let lastStatus='run',state=null,selected=null,chartData=null,chartOffset=0,chartCount=120,marketPage=0,journal=[],journalOffset=0,hasMore=true,current='home',lastChart=0,chartLoading=false,journalLoading=false,revision=0;
 const pageSize=10;
 async function api(url,body){
@@ -18,7 +19,7 @@ async function api(url,body){
 function set(id,val){const el=$(id);val=String(val);if(el.textContent!==val)el.textContent=val}
 const drawn=new WeakMap();
 // Rewrites a block only when it really changed, so animations do not replay at each refresh.
-function put(el,html){if(drawn.get(el)===html)return false;drawn.set(el,html);el.innerHTML=html;return true}
+function put(el,html){if(drawn.get(el)===html)return false;drawn.set(el,html);el.innerHTML=html;layBars(el);return true}
 const signed=v=>Number.isFinite(v)?(v>=0?'+':'')+money(v):'—';
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 function empty(text){return '<div class="empty">'+esc(text)+'</div>'}
@@ -28,7 +29,7 @@ function go(name){
  window.scrollTo(0,0);moveNav();
  if(name==='stats')loadStats();
  if(name==='brain')loadNews();
- if(name==='markets'){renderMarkets();if(!selected&&state?.markets?.length)choose(state.markets[0].symbol);else loadChart()}
+ if(name==='markets')refresh().then(()=>{if(current!=='markets')return;renderMarkets();if(!selected&&state?.markets?.length)choose(state.markets[0].symbol,true);else loadChart()});
  if(name==='history')loadHistory(true);
  if(name==='home'&&state) growEquity();
 }
@@ -49,11 +50,18 @@ const label=e=>e.type==='ORDRE'?'Ordre en attente':e.type==='ANNULÉ'?'Ordre ann
 function attachEvents(el){el.querySelectorAll('[data-event]').forEach(b=>b.onclick=()=>openEvent(b.dataset.event))}
 function positionCard(p){
  const warn=p.watch&&p.watch.state!=='ok'?' <i class="eye '+p.watch.state+'"></i>':'';
- return row('p'+p.symbol,p.net>=0?'win':'loss',p.label,tagOf(!p.fast?'LENT':p.analysis.style==='Éclair'?'ÉCLAIR':'RAPIDE')+(p.side==='short'?tagOf('BAISSE',true):p.analysis.test?tagOf('TEST'):'')+(p.lev>1?tagOf(times(p.lev)):'')+warn,'<b class="'+statusClass(p.net)+'">'+esc(signed(p.net))+'</b>',
-  track(p)+'<div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span><span>Stop '+esc(price(p.stop))+'</span><span>'+(p.take?'Objectif '+esc(price(p.take)):p.side==='short'?'Suit la baisse':'Suit la hausse')+'</span>'+(p.expires?'<span>Fermé au plus tard le '+esc(stamp(p.expires).slice(0,11))+'</span>':'')+'</div>'+watchHtml(p.watch)+'<button class="ghost" data-pair="'+esc(p.symbol)+'">Voir le graphique</button>');
+ return row('p'+p.symbol,p.net>=0?'win':'loss',p.label,tagOf(!p.fast?'Lent':p.style==='Éclair'?'Éclair':'Rapide')+(p.side==='short'?tagOf('à la baisse',true):'')+(p.lev>1?tagOf(times(p.lev)):'')+warn,'<b class="'+statusClass(p.net)+'">'+esc(signed(p.net))+'</b>'+strip(p),
+  track(p)+ends(p)+'<div class="rowmeta"><span>Entrée '+esc(price(p.entry))+'</span><span>Actuel '+esc(price(p.mark))+(p.fresh?'':' · périmé')+'</span><span>Ouvert depuis '+esc(lasting(state.at-p.opened))+'</span>'+(p.expires?'<span>Fermé au plus tard le '+esc(stamp(p.expires).slice(0,11))+'</span>':'')+'</div>'+watchHtml(p.watch)+'<button class="ghost" data-pair="'+esc(p.symbol)+'">Voir le graphique</button>');
 }
+// Thin line under each trade: to the right it wins, to the left it loses.
+const reach=p=>{const up=p.side!=='short',gain=up?p.mark-p.entry:p.entry-p.mark,full=gain>=0?(p.take?Math.abs(p.take-p.entry):p.risk*2):Math.abs(p.entry-(p.initial_stop||p.stop));return full&&gain>=0===p.net>=0?Math.max(-1,Math.min(1,gain/full)):0};
+const strip=p=>'<span class="strip"><i data-reach="'+reach(p).toFixed(2)+'"></i></span>';
+function layStrips(el){el.querySelectorAll('[data-reach]').forEach(i=>{const v=+i.dataset.reach;i.className=v>=0?'up':'down';i.style.width=Math.abs(v)*50+'%';i.style.left=v>=0?'50%':50+v*50+'%'})}
+const ends=p=>'<div class="ends"><span>Stop '+esc(price(p.stop))+'</span><span>'+(p.take?'Objectif '+esc(price(p.take)):'Suit la tendance')+'</span></div>';
 // Where the price stands between the stop and the target.
-function track(p){if(p.side==='short'){const end=p.take||Math.min(p.low,p.entry-p.risk),v=Math.round(Math.max(0,Math.min(1,(p.stop-p.mark)/(p.stop-end)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}const v=Math.round(Math.max(0,Math.min(1,(p.mark-p.stop)/((p.take||Math.max(p.high,p.entry+p.risk))-p.stop)))*20)*5;return '<div class="track p'+v+'"><i></i></div>'}
+const trackAt=v=>'<div class="track"><i data-at="'+(v*100).toFixed(1)+'"></i></div>';
+function layBars(el){layStrips(el);el.querySelectorAll('[data-at]').forEach(i=>i.style.left=i.dataset.at+'%');el.querySelectorAll('[data-w]').forEach(i=>i.style.width=i.dataset.w+'%')}
+function track(p){if(p.side==='short'){const end=p.take||Math.min(p.low,p.entry-p.risk);return trackAt(Math.max(0,Math.min(1,(p.stop-p.mark)/(p.stop-end))))}return trackAt(Math.max(0,Math.min(1,(p.mark-p.stop)/((p.take||Math.max(p.high,p.entry+p.risk))-p.stop))))}
 let shown=null,counting=0;
 function countTo(v){
  const el=$('total');if(shown===null||calm.matches||Math.abs(v-shown)<.005){shown=v;el.textContent=money(v);return}
@@ -67,8 +75,10 @@ function render(){
  set('mode',s.demo?'DÉMONSTRATION':'SIMULATION KRAKEN');
  set('connection',stale?'Moteur sans cotation récente · '+(err||'attente du premier cycle'):(err?'Moteur actif · '+err:'Moteur serveur actif · '+(s.demo?'données synthétiques':'cours publics en lecture seule')));
  $('connection').classList.toggle('bad',!!err||stale);$('connection').hidden=!err&&!stale;
- set('status',fmtStatus[s.status]||s.status);countTo(s.total);const gain=s.total-s.start;set('change',signed(gain)+' / '+pct(gain/s.start));$('change').className='gain '+statusClass(gain);set('benchName',s.bench_name);set('vsAtlas',pct(gain/s.start));set('vsBtc',s.bench?pct(s.bench/s.start-1):'—');
- set('cash',money(s.cash));set('invested',money(s.total-s.cash));set('fees',money(s.fees));set('catalog',s.markets.length);set('realized',s.stats.closed?signed(s.stats.net):'Aucun');$('realized').className=s.stats.closed?statusClass(s.stats.net):'';set('nextScan',s.status==='run'?'à '+nextCandle():s.status==='locked'?'Bloqué par la limite de perte':'En pause');if(s.status!==lastStatus){lastStatus=s.status;if(s.status!=='run')$('controls').open=true}set('posCount',s.positions.length);
+ set('status',fmtStatus[s.status]||s.status);countTo(s.total);const gain=s.total-s.start;set('change',signed(gain)+' ('+(gain>=0?'+':'')+pct(gain/s.start)+')');$('change').className='gain '+statusClass(gain);set('benchName',s.bench_name);set('vsAtlas',pct(gain/s.start));set('vsBtc',s.bench?pct(s.bench/s.start-1):'—');
+ set('cash',money(s.cash));set('invested',money(s.total-s.cash));set('fees',money(s.fees));set('closedLabel',s.stats.closed?s.stats.closed+' trade'+(s.stats.closed>1?'s':'')+' terminé'+(s.stats.closed>1?'s':''):'Trades terminés');set('catalog',s.catalog);set('realized',s.stats.closed?signed(s.stats.net):'—');$('realized').className=s.stats.closed?statusClass(s.stats.net):'';set('nextScan',s.status==='run'?'dans '+Math.max(1,Math.ceil(wait()/6e4))+' min, à '+nextCandle():s.status==='locked'?'Bloqué par la limite de perte':'En pause');if(s.status!==lastStatus){lastStatus=s.status;if(s.status!=='run')$('controls').open=true}set('posCount',s.positions.length);const open=s.positions.reduce((a,p)=>a+p.net,0);set('posSum',s.positions.length?s.positions.length+' ouvert'+(s.positions.length>1?'s':'')+', '+signed(open):'');
+ const day=s.total-s.day_start;set('today',signed(Math.abs(day)<.005?0:day));$('today').className=statusClass(Math.abs(day)<.005?0:day);
+ const h=s.hour||{};set('lastScan',s.fast&&h.looked?'Dernière : '+h.looked+' cryptos regardées, '+(h.taken?h.taken+' trade'+(h.taken>1?'s':'')+' pris':'aucun bon signal')+'.':'');$('hourBar').style.width=s.status==='run'?100-wait()/(s.fast?36e3:144e3)+'%':'0';
  if(put($('positions'),s.positions.length?s.positions.map(positionCard).join(''):empty(s.guard&&s.market_up===false?s.shorts?'Aucune position ouverte. Le marché global baisse : Atlas cherche des paris à la baisse.':'Aucune position ouverte. Le marché global baisse : Atlas reste à l’écart. À changer dans Réglages.':'Aucune position ouverte. Atlas attend un bon signal.')))$('positions').querySelectorAll('[data-pair]').forEach(b=>b.onclick=()=>{go('markets');choose(b.dataset.pair)});
  document.querySelectorAll('[data-control]').forEach(b=>b.disabled=b.dataset.control!=='restart'&&!(b.dataset.control==='resume'?['pause','stop'].includes(s.status):b.dataset.control==='pause'?s.status==='run':['run','pause'].includes(s.status)));
  set('scanTotal',s.scanned);set('brainState',stale?'Données en attente':fmtStatus[s.status]);set('brainText',s.scan_at?'Dernière analyse : '+stamp(s.scan_at)+'. '+(s.scan_error?s.scan_error+'. ':''):'Première analyse en attente.');
@@ -82,8 +92,8 @@ function render(){
  set('eventCount',s.stats.events+' événements');if(current==='home')drawEquity();if(current==='markets')renderMarkets();
 }
 async function refresh(){
- try{state=await api('/api/state');render();
- if(current==='home'){const events=await api('/api/history?limit=3');if(put($('recent'),events.length?events.map(entry).join(''):empty('Le journal est encore vide.')))attachEvents($('recent'))}
+ try{const next=await api('/api/state'+(current==='markets'?'':'?lite=1'));if(!next.markets)next.markets=state?.markets||[];state=next;render();
+ if(current==='home'){const last=await api('/api/history?limit=40'),only=last.filter(e=>e.type==='ACHAT'||e.type==='VENTE'),events=(only.length?only:last).slice(0,4);if(put($('recent'),events.length?events.map(entry).join(''):empty('Le journal est encore vide.')))attachEvents($('recent'))}
  if(current==='stats'&&Date.now()-lastStats>20000)loadStats();if(current==='brain'&&Date.now()-lastNews>60000)loadNews();
  if(current==='markets'&&selected&&Date.now()-lastChart>15000)loadChart();
  }catch(e){set('connection','Serveur non connecté. Valeurs précédentes éventuellement périmées.');$('connection').hidden=false;$('connection').classList.add('bad')}
@@ -111,9 +121,9 @@ function renderMarkets(){
 }
 ['marketSearch','marketFilter','marketSort'].forEach(id=>$(id).addEventListener('input',()=>{marketPage=0;renderMarkets()}));
 $('prevMarket').onclick=()=>{marketPage--;renderMarkets()};$('nextMarket').onclick=()=>{marketPage++;renderMarkets()};
-function choose(symbol){
+function choose(symbol,quiet){
  selected=symbol;chartOffset=0;chartData=null;revision++;renderMarkets();set('symbolName',state?.markets.find(x=>x.symbol===symbol)?.name||symbol);set('quote','—');$('favorite').disabled=$('ban').disabled=true;put($('marketAnalysis'),'');drawMarket();loadChart(true);
- $('marketDetail').scrollIntoView({block:'start',behavior:'smooth'});
+ if(!quiet)$('marketDetail').scrollIntoView({block:'start',behavior:'smooth'});
 }
 $('frame').onchange=()=>{chartOffset=0;chartData=null;revision++;drawMarket();loadChart(true)};
 $('count').onchange=()=>{chartCount=+$('count').value;chartOffset=0;drawMarket()};
@@ -137,7 +147,7 @@ function watchHtml(w){
  return '<div class="watch"><i class="eye '+w.state+'"></i><span class="'+t[1]+'">'+t[0]+'</span>'+(more.length?'<small>'+esc(more.map(c=>c.text).join(' '))+'</small>':'<small>'+esc(w.checks.map(c=>c.name.toLowerCase()).join(', ')||'cours')+' : rien à signaler</small>')+'</div>';
 }
 function orderCard(o){
- return row('o'+o.symbol,o.short?'loss':'buy',o.label,o.short?tagOf('BAISSE',true):'','<small>'+esc(o.name)+'</small>','<div class="rowmeta"><span>Niveau '+esc(price(o.level))+'</span><span>Actuel '+esc(price(o.mark))+'</span>'+(o.limit?'<span>Limite '+esc(price(o.limit))+'</span>':'')+'<span>Stop '+esc(price(o.stop))+'</span><span>'+(o.take?'Objectif '+esc(price(o.take)):'Gain sans plafond')+'</span></div><p>'+esc(o.why[0].toUpperCase()+o.why.slice(1))+'. Expire le '+esc(stamp(o.until).slice(0,11))+'.</p><button data-cancel="'+esc(o.symbol)+'" class="ghost">Annuler l’ordre</button>');
+ return row('o'+o.symbol,o.short?'loss':'buy',o.label,o.short?tagOf('à la baisse',true):'','<small>'+esc(o.name)+'</small>','<div class="rowmeta"><span>Niveau '+esc(price(o.level))+'</span><span>Actuel '+esc(price(o.mark))+'</span>'+(o.limit?'<span>Limite '+esc(price(o.limit))+'</span>':'')+'<span>Stop '+esc(price(o.stop))+'</span><span>'+(o.take?'Objectif '+esc(price(o.take)):'Gain sans plafond')+'</span></div><p>'+esc(o.why[0].toUpperCase()+o.why.slice(1))+'. Expire le '+esc(stamp(o.until).slice(0,11))+'.</p><button data-cancel="'+esc(o.symbol)+'" class="ghost">Annuler l’ordre</button>');
 }
 function newsHtml(n){
  if(!n)return '';
@@ -173,9 +183,13 @@ function histMatch(e){
  const filter=$('histFilter').value,day=$('histDate').value,sym=$('histSymbol').value.toLowerCase();
  return (!day||date(e.time)===day)&&(!sym||e.symbol.toLowerCase().includes(sym))&&(filter==='all'||filter===e.type||(filter==='Gain'&&e.type==='VENTE'&&e.net>0)||(filter==='Perte'&&e.type==='VENTE'&&e.net<0));
 }
+function byDay(list){
+ const days=new Map(),today=date(Date.now()/1000),before=date(Date.now()/1000-86400);list.forEach(e=>{const k=date(e.time);days.has(k)?days.get(k).push(e):days.set(k,[e])});
+ return [...days].map(([k,l])=>{const sold=l.filter(e=>e.type==='VENTE'),net=sold.reduce((a,e)=>a+e.net,0);return '<div class="dayhead"><span>'+(k===today?'Aujourd’hui':k===before?'Hier':esc(new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})))+'</span>'+(sold.length?'<span class="'+statusClass(net)+'">'+esc(signed(net))+'</span>':'')+'</div><div class="stack">'+l.map(entry).join('')+'</div>'}).join('');
+}
 function renderHistory(){
  const list=journal.filter(histMatch);
- if(put($('journal'),list.length?list.map(entry).join(''):empty(hasMore?'Aucun résultat dans les événements chargés. Charge la suite si nécessaire.':'Aucune opération correspondant aux filtres.')))attachEvents($('journal'));$('more').disabled=!hasMore||journalLoading;
+ if(put($('journal'),list.length?byDay(list):empty(hasMore?'Aucun résultat dans les événements chargés. Charge la suite si nécessaire.':'Aucune opération correspondant aux filtres.')))attachEvents($('journal'));$('more').disabled=!hasMore||journalLoading;
 }
 async function loadHistory(reset=false){
  if(journalLoading)return;journalLoading=true;
@@ -196,41 +210,53 @@ async function openEvent(id){
 $('closeDialog').onclick=()=>$('tradeDialog').close();
 $('expand').onclick=()=>{let on=$('marketDetail').classList.toggle('full');set('expand',on?'Réduire':'Agrandir');drawMarket()};
 function canvasCtx(el){const {width,height}=el.getBoundingClientRect();if(!width||!height)return null;const ratio=Math.min(2,window.devicePixelRatio||1);el.width=width*ratio;el.height=height*ratio;const ctx=el.getContext('2d');ctx.scale(ratio,ratio);return [ctx,width,height]}
-// Two curves: Atlas, and the same money simply left in Bitcoin.
+// The starting money is the sea level: above it the land rises, below it Atlas is under water.
 function drawCurve(el,arr,k=1){
- const c=canvasCtx(el);if(!c)return null;const [ctx,w,h]=c;
- if(arr.length<2){ctx.fillStyle='#a1b4cb';ctx.font='12px system-ui';ctx.fillText('La courbe se construit, reviens dans quelques minutes',10,40);return null}
- const start=state.start,all=arr.flatMap(a=>[a[1],a[2]]).filter(Number.isFinite).concat(start);let mn=Math.min(...all),mx=Math.max(...all);const pad=Math.max((mx-mn)*.12,start*.0005);mn-=pad;mx+=pad;
- const t0=arr[0][0],span=Math.max(1,arr.at(-1)[0]-t0),x=t=>8+(t-t0)/span*(w-20),y=v=>6+(mx-v)/(mx-mn)*(h-12);
- ctx.strokeStyle='#ffffff1c';ctx.setLineDash([3,5]);ctx.beginPath();ctx.moveTo(8,y(start));ctx.lineTo(w-8,y(start));ctx.stroke();ctx.setLineDash([]);
+ const c=canvasCtx(el);if(!c)return null;const [ctx,w,h]=c;el._curve=null;ctx.font='12px Archivo,system-ui';
+ if(arr.length<2){ctx.fillStyle='#a6bfca';ctx.fillText('La courbe se construit, reviens dans quelques minutes.',18,40);return null}
+ const start=state.start,all=arr.flatMap(a=>[a[1],a[2]]).filter(Number.isFinite).concat(start);let mn=Math.min(...all),mx=Math.max(...all);const pad=Math.max((mx-mn)*.14,start*.0008);mn-=pad;mx+=pad;
+ const t0=arr[0][0],span=Math.max(1,arr.at(-1)[0]-t0),right=18,x=t=>(t-t0)/span*(w-right),y=v=>14+(mx-v)/(mx-mn)*(h-28),sea=y(start);
+ const step=[1,2,5,10,20,50,100,200,500,1000].find(s=>(mx-mn)/s<=5)||2000,mark=(s,yy)=>{ctx.save();ctx.strokeStyle='#0d2c40';ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeText(s,18,yy);ctx.restore();ctx.fillText(s,18,yy)};ctx.lineWidth=1;
+ for(let v=Math.ceil(mn/step)*step;v<=mx;v+=step){if(Math.abs(y(v)-sea)<15)continue;ctx.strokeStyle='#27516a88';ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(w,y(v));ctx.stroke();ctx.fillStyle='#8fadba';mark((v>start?'+':'−')+Math.abs(Math.round(v-start))+' $',y(v)-4)}
  ctx.save();ctx.beginPath();ctx.rect(0,0,w*k,h);ctx.clip();ctx.lineJoin='round';
- const line=(n,color,width)=>{const pts=arr.filter(a=>Number.isFinite(a[n]));if(pts.length<2)return null;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();pts.forEach((a,i)=>i?ctx.lineTo(x(a[0]),y(a[n])):ctx.moveTo(x(a[0]),y(a[n])));ctx.stroke();return pts};
- line(2,'#77aef0b0',1.5);
- if(line(1,'#73eaca',2.2)){const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,'#73eaca40');g.addColorStop(1,'#73eaca00');ctx.lineTo(x(arr.at(-1)[0]),h);ctx.lineTo(x(t0),h);ctx.closePath();ctx.fillStyle=g;ctx.fill()}
- ctx.restore();return [x(arr.at(-1)[0]),y(arr.at(-1)[1])];
+ const path=n=>{const pts=arr.filter(a=>Number.isFinite(a[n]));if(pts.length<2)return null;ctx.beginPath();pts.forEach((a,i)=>i?ctx.lineTo(x(a[0]),y(a[n])):ctx.moveTo(x(a[0]),y(a[n])));return pts};
+ for(const [top,bottom,near,far] of [[0,sea,'#93d89a99','#93d89a1f'],[sea,h,'#ff9a831f','#ff9a8399']]){ctx.save();ctx.beginPath();ctx.rect(0,top,w,bottom-top);ctx.clip();const p=path(1);if(p){ctx.lineTo(x(p.at(-1)[0]),sea);ctx.lineTo(x(p[0][0]),sea);ctx.closePath();const g=ctx.createLinearGradient(0,top,0,bottom);g.addColorStop(0,near);g.addColorStop(1,far);ctx.fillStyle=g;ctx.fill()}ctx.restore()}
+ if(path(2)){ctx.strokeStyle='#f3cd74';ctx.lineWidth=1.6;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([])}
+ if(path(1)){ctx.strokeStyle='#f3f1e6';ctx.lineWidth=2.4;ctx.stroke()}
+ ctx.restore();ctx.strokeStyle='#7fb8e6';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,sea);ctx.lineTo(w,sea);ctx.stroke();ctx.fillStyle='#7fb8e6';mark('Départ '+money(start).replace(',00',''),sea-5);
+ el._curve={arr,x,y,w};return [x(arr.at(-1)[0]),y(arr.at(-1)[1])];
 }
+let range=0;
+const ranged=()=>{const all=state?.stats.curve||[];if(!range||!all.length)return all;const from=all.at(-1)[0]-range,cut=all.filter(a=>a[0]>=from);return cut.length>1?cut:all};
+document.querySelectorAll('[data-range]').forEach(b=>b.onclick=()=>{range=+b.dataset.range;document.querySelectorAll('[data-range]').forEach(o=>{o.classList.toggle('on',o===b);o.setAttribute('aria-pressed',o===b)});growEquity()});
+// Slide a finger on the curve to read any moment.
+let probing=false;
+function probe(e){const el=$('equityChart'),c=el._curve;if(!c||growing)return;probing=true;const px=e.clientX-el.getBoundingClientRect().left;let near=c.arr[0];for(const a of c.arr)if(Math.abs(c.x(a[0])-px)<Math.abs(c.x(near[0])-px))near=a;
+ const box=$('probe');$('probe').hidden=false;placePulse([c.x(near[0]),c.y(near[1])]);put(box,'<b>'+esc(money(near[1]))+'</b>'+esc(stamp(near[0]).slice(0,11))+(Number.isFinite(near[2])?'<br>'+esc(state.bench_name)+' '+esc(money(near[2])):''));box.style.left=Math.max(8,Math.min(c.w-box.offsetWidth-8,c.x(near[0])-box.offsetWidth/2))+'px'}
+function unprobe(){if(!probing)return;probing=false;$('probe').hidden=true;drawEquity()}
+$('equityChart').addEventListener('pointerdown',probe);$('equityChart').addEventListener('pointermove',probe);['pointerup','pointerleave','pointercancel'].forEach(n=>$('equityChart').addEventListener(n,unprobe));
 function placePulse(at){const p=$('pulse');p.hidden=!at;if(at){p.style.left=at[0]+'px';p.style.top=at[1]+'px'}}
 let growing=0;
 function grow(el,arr,done){
  cancelAnimationFrame(growing);if(calm.matches||arr.length<2){done?.(drawCurve(el,arr));return}
  const t0=performance.now();(function step(t){const k=Math.min(1,Math.max(.01,(t-t0)/1100)),at=drawCurve(el,arr,1-(1-k)**3);if(k<1)growing=requestAnimationFrame(step);else{growing=0;done?.(at)}})(t0);
 }
-function growEquity(){$('pulse').hidden=true;grow($('equityChart'),state?.stats.curve||[],placePulse)}
+function growEquity(){$('pulse').hidden=true;grow($('equityChart'),ranged(),placePulse)}
 let firstCurve=true;
-function drawEquity(){if(firstCurve){firstCurve=false;growEquity();return}if(!growing)placePulse(drawCurve($('equityChart'),state?.stats.curve||[]))}
+function drawEquity(){if(firstCurve){firstCurve=false;growEquity();return}if(!growing&&!probing)placePulse(drawCurve($('equityChart'),ranged()))}
 function drawCandles(el,rows,a,levels,offset,count){
  const cc=canvasCtx(el);if(!cc)return;const [ctx,w,h]=cc;
- if(!rows?.length){ctx.font='13px system-ui';ctx.fillStyle='#a1b4cb';ctx.fillText('En attente des bougies',12,35);return}
+ if(!rows?.length){ctx.font='13px Archivo,system-ui';ctx.fillStyle='#a6bfca';ctx.fillText('En attente des bougies',12,35);return}
  const end=Math.max(1,rows.length-offset),slice=rows.slice(Math.max(0,end-count),end);
  const left=8,right=Math.min(80,w*.22),top=18,bottom=28,ww=w-left-right,hh=h-top-bottom,
-    marks=[['Support',a?.features?.support,'#77c6ee'],['Résistance',a?.features?.resistance,'#e3bf7b'],['Entrée',levels?.entry,'#b1b8ff'],['SL',levels?.stop,'#ffa59a'],['TP',levels?.take,'#73eaca']].filter(v=>Number.isFinite(v[1])&&v[1]>0);
+    marks=[['Support',a?.features?.support,'#7fb8e6'],['Résistance',a?.features?.resistance,'#f3cd74'],['Entrée',levels?.entry,'#f3f1e6'],['SL',levels?.stop,'#ff9a83'],['TP',levels?.take,'#93d89a']].filter(v=>Number.isFinite(v[1])&&v[1]>0);
  let hi=Math.max(...slice.map(v=>v[2]),...marks.map(v=>v[1])),lo=Math.min(...slice.map(v=>v[3]),...marks.map(v=>v[1]));let pad=Math.max((hi-lo)*.08,hi*.0002);hi+=pad;lo-=pad;const y=p=>top+(hi-p)/(hi-lo)*hh,dx=ww/slice.length;
- ctx.font='10px system-ui';ctx.lineWidth=1;
- for(let i=0;i<5;i++){const v=hi-(hi-lo)*i/4,yy=y(v);ctx.strokeStyle='#203346';ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillStyle='#a1b4cb';ctx.fillText(price(v),w-right+4,yy+3);}
- slice.forEach((r,i)=>{let x=left+(i+.5)*dx;ctx.strokeStyle=ctx.fillStyle=r[4]>=r[1]?'#72dcb8':'#ee928d';ctx.beginPath();ctx.moveTo(x,y(r[2]));ctx.lineTo(x,y(r[3]));ctx.stroke();ctx.fillRect(x-Math.min(5,dx*.32),Math.min(y(r[1]),y(r[4])),Math.min(10,dx*.64),Math.max(1,Math.abs(y(r[1])-y(r[4]))));});
+ ctx.font='10px Archivo,system-ui';ctx.lineWidth=1;
+ for(let i=0;i<5;i++){const v=hi-(hi-lo)*i/4,yy=y(v);ctx.strokeStyle='#27516a';ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.fillStyle='#a6bfca';ctx.fillText(price(v),w-right+4,yy+3);}
+ slice.forEach((r,i)=>{let x=left+(i+.5)*dx;ctx.strokeStyle=ctx.fillStyle=r[4]>=r[1]?'#93d89a':'#ff9a83';ctx.beginPath();ctx.moveTo(x,y(r[2]));ctx.lineTo(x,y(r[3]));ctx.stroke();ctx.fillRect(x-Math.min(5,dx*.32),Math.min(y(r[1]),y(r[4])),Math.min(10,dx*.64),Math.max(1,Math.abs(y(r[1])-y(r[4]))));});
  const trend=a?.features?.trendline;if(trend){const [t1,p1,t2,p2]=trend;const i1=slice.findIndex(r=>r[0]===t1),i2=slice.findIndex(r=>r[0]===t2);if(i1>=0&&i2>=0){ctx.strokeStyle='#bba6ff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(left+(i1+.5)*dx,y(p1));ctx.lineTo(left+(i2+.5)*dx,y(p2));ctx.stroke();ctx.fillStyle='#bba6ff';ctx.fillText('Tendance',left+(i1+.5)*dx,Math.max(12,y(p1)-4));}}
  for(const [label,p,color] of marks){let yy=y(p);ctx.strokeStyle=color;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(w-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=color;ctx.fillText(label,left+4,Math.max(12,yy-3));}
- for(let i=0;i<3;i++){const idx=Math.floor((slice.length-1)*i/2),x=left+idx*dx;ctx.fillStyle='#a1b4cb';ctx.fillText(stamp(slice[idx][0]).slice(0,11),Math.min(x,w-86),h-8);}
+ for(let i=0;i<3;i++){const idx=Math.floor((slice.length-1)*i/2),x=left+idx*dx;ctx.fillStyle='#a6bfca';ctx.fillText(stamp(slice[idx][0]).slice(0,11),Math.min(x,w-86),h-8);}
  el._data={slice,left,dx};
 }
 function drawMarket(){drawCandles($('marketChart'),chartData?.rows,chartData?.analysis,state?.positions.find(p=>p.symbol===selected),chartOffset,chartCount)}
@@ -253,7 +279,13 @@ function tradeCard(t){return t?'<button class="entry '+(t.net>=0?'win':'loss')+'
 function bars(rows){
  if(!rows.length)return empty('Les chiffres arrivent dès la première vente.');
  const max=Math.max(...rows.map(r=>Math.abs(r.net)),.01);
- return rows.slice(0,12).map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.wins+' gagnant'+(r.wins>1?'s':'')+' sur '+r.count+'</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+' w'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'"><i></i></div></div>').join('');
+ return rows.slice(0,12).map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.wins+' gagnant'+(r.wins>1?'s':'')+' sur '+r.count+'</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+'\"><i data-w=\"'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'\"></i></div></div>').join('');
+}
+function drawDays(days){
+ const l=(days||[]).slice(-14);if(!l.length){put($('days'),empty('Le premier jour est en cours.'));return}
+ const max=Math.max(...l.map(d=>Math.abs(d[1])),.5),n=Math.max(7,l.length),w=350/n,many=l.length>8,today=date(Date.now()/1000);
+ const good=l.filter(d=>d[1]>0).length;set('daysNote',good+' jour'+(good>1?'s':'')+' gagnant'+(good>1?'s':'')+' sur '+l.length);
+ put($('days'),'<svg class="days" viewBox="0 0 350 152" role="img" aria-label="Résultat de chaque jour">'+l.map((d,i)=>{const h=Math.max(2,Math.abs(d[1])/max*46),x=i*w,up=d[1]>=0;return '<rect class="'+(up?'up':'down')+'" x="'+(x+w*.2)+'" y="'+(up?66-h:66)+'" width="'+w*.6+'" height="'+h+'" rx="3"/><text class="now" text-anchor="middle" x="'+(x+w/2)+'" y="'+(up?61-h:79+h)+'">'+esc((d[1]>=0?'+':'−')+Math.abs(d[1]).toFixed(Math.abs(d[1])<10&&!many?1:0).replace('.',','))+'</text><text text-anchor="middle" x="'+(x+w/2)+'" y="148">'+(d[0]===today?'auj.':esc(d[0].slice(8)+(many?'':'/'+d[0].slice(5,7))))+'</text>'}).join('')+'<line x1="0" y1="66" x2="350" y2="66"/></svg>');
 }
 async function loadStats(){
  const first=!lastStats;lastStats=Date.now();
@@ -264,7 +296,7 @@ async function loadStats(){
  set('versusText',btc===null?'Le prix du Bitcoin arrive au premier cycle.':'Atlas : '+signed(d.total-d.start)+' ('+pct(me)+'). '+state.bench_name+' seul : '+signed(d.bench-d.start)+' ('+pct(btc)+').'+(d.count<30?' Encore trop peu de ventes pour conclure.':''));
  put($('statFacts'),[['Trades gagnants',d.win_rate===null?'—':pct(d.win_rate)],['Résultat des ventes',d.count?signed(d.net):'—'],['Gain moyen',d.average_win===null?'—':signed(d.average_win)],['Perte moyenne',d.average_loss===null?'—':signed(d.average_loss)],['Gains ÷ pertes',d.profit_factor===null?'—':d.profit_factor.toFixed(2).replace('.',',')],['Plus forte baisse',pct(d.drawdown)],['Durée moyenne',d.duration===null?'—':lasting(d.duration)],['Frais payés',money(d.fees)]].map(([k,v])=>'<div class="fact"><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join(''));
  for(const [id,t] of [['bestTrade',d.best],['worstTrade',d.worst]])if(put($(id),tradeCard(t)))attachEvents($(id));
- put($('statMarkets'),bars(d.markets));put($('statModes'),bars(d.modes));put($('statOrders'),bars(d.orders.map(o=>o.name==='—'?{...o,name:'Avant la version 5'}:o)));
+ drawDays(d.days);put($('statMarkets'),bars(d.markets));put($('statModes'),bars(d.modes));put($('statOrders'),bars(d.orders.map(o=>o.name==='—'?{...o,name:'Avant la version 5'}:o)));
  put($('lessons'),d.lessons.length?d.lessons.map(l=>'<div class="headline"><div class="topline"><b>'+esc(l.name)+' · '+l.count+' fois</b><b class="neg">'+esc(signed(l.net))+'</b></div><small>'+esc(l.rule)+'</small></div>').join(''):empty('Aucune erreur repérée pour le moment.'));
  renderPast(d);const r=d.replay;set('replay',r.markets?'Sur les '+Math.round(r.days)+' derniers jours et '+r.markets+' marchés, les achats auraient fait '+(r.count?r.count+' trades : '+pct(r.average)+' en moyenne par trade après frais, '+pct(r.win_rate)+' de gagnants':'aucun trade')+'. Sans la règle « rester à l’écart quand le marché baisse » : '+r.all_count+' trades, '+(r.all_count?pct(r.all_average):'—')+' en moyenne. Paris à la baisse : '+(r.short_count?r.short_count+' trades, '+pct(r.short_average)+' en moyenne, '+pct(r.short_win)+' de gagnants':'aucun trade')+'. Garder ces marchés sans rien faire : '+pct(r.hold)+' en moyenne. Le passé ne garantit rien.':'Le calcul se fait au fil des analyses.');put($('statStrategies'),bars(d.strategies));
  if(current==='stats'){const c=$('versusChart');first?grow(c,state.stats.curve):drawCurve(c,state.stats.curve)}
@@ -294,8 +326,8 @@ function renderPast(d){
  set('pastText','Trades lents, rejoués sur '+Math.round(p.days/365)+' ans et '+p.markets+' marchés, avec ses vrais ordres, ses stops, ses '+({prudent:'6 ',agressif:'12 ',expert:'12 '}[(p.config||{}).mode]||'')+'positions'+' au maximum'+' et ses frais : '+n(m.net)+' pour 1 000 $ au départ, '+m.count+' trades, '+(m.win===null?'—':pct(m.win))+' de gagnants, plus forte baisse '+pct(m.drawdown)+'.'+(m.lock_at?' Son verrou des '+Math.min(50,10*((p.config||{}).lev==='auto'?2:(p.config||{}).lev||1))+' % l’aurait arrêté le '+new Date(m.lock_at*1000).toLocaleDateString('fr-FR')+'. Le test continue quand même, pour mesurer toute la période.':''));
  const all=new Map(p.curve.map(c=>[c[0],[c[0],c[1],NaN]]));p.bench.forEach(c=>{const o=all.get(c[0]);o?o[2]=c[1]:all.set(c[0],[c[0],NaN,c[1]])});drawCurve($('pastChart'),[...all.values()].sort((a,b)=>a[0]-b[0]));
  const max=Math.max(...v.map(r=>Math.abs(r.net)),.01);
- put($('pastVariants'),v.map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.count+' trades · 1re année '+n(r.halves[0])+' · 2e '+n(r.halves[1])+'</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+' w'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'"><i></i></div></div>').join(''));
- set('pastNote','En vert Atlas, en bleu le Bitcoin gardé sans rien faire. Prix : Coinbase, par heure. L’actualité, les fiches et les carnets d’ordres du passé ne sont pas rejoués, et les marchés sont ceux d’aujourd’hui, ce qui embellit un peu le résultat.');
+ put($('pastVariants'),v.map(r=>'<div class="bar"><div class="topline"><span>'+esc(r.name)+' <small>'+r.count+' trades · 1re année '+n(r.halves[0])+' · 2e '+n(r.halves[1])+'</small></span><b class="'+statusClass(r.net)+'">'+esc(signed(r.net))+'</b></div><div class="fill '+(r.net>=0?'good':'badfill')+'\"><i data-w=\"'+Math.max(5,Math.round(Math.abs(r.net)/max*20)*5)+'\"></i></div></div>').join(''));
+ set('pastNote','En blanc Atlas, en pointillé le Bitcoin gardé sans rien faire. Prix : Coinbase, par heure. L’actualité, les fiches et les carnets d’ordres du passé ne sont pas rejoués, et les marchés sont ceux d’aujourd’hui, ce qui embellit un peu le résultat.');
 }
 let newsShown=6;$('moreNews').onclick=()=>{newsShown+=12;loadNews()};
 $('pastBox').addEventListener('toggle',()=>{if($('pastBox').open)loadStats()});
@@ -340,8 +372,7 @@ function glide(){now=now.map((v,i)=>v+(aim[i]-v)*.09);root.setProperty('--px',no
  if(Math.abs(aim[0]-now[0])+Math.abs(aim[1]-now[1])>.002)requestAnimationFrame(glide);else gliding=false}
 document.addEventListener('pointermove',e=>{
  if(calm.matches)return;aim=[e.clientX/innerWidth-.5,e.clientY/innerHeight-.5];if(!gliding){gliding=true;requestAnimationFrame(glide)}
- const card=e.target.closest?.('.hero,.panel,.entry,.marketrow');if(card){const r=card.getBoundingClientRect();card.style.setProperty('--mx',e.clientX-r.left+'px');card.style.setProperty('--my',e.clientY-r.top+'px')}
 },{passive:true});
-window.addEventListener('resize',()=>{moveNav();if(current==='home')drawEquity();if(current==='markets')drawMarket();if(current==='stats'&&state)drawCurve($('versusChart'),state.stats.curve)});
+window.addEventListener('resize',()=>{if(current==='home')drawEquity();if(current==='markets')drawMarket();if(current==='stats'&&state)drawCurve($('versusChart'),state.stats.curve)});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 moveNav();setupPush();refresh();setInterval(()=>{if(!document.hidden)refresh()},5000);

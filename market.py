@@ -36,7 +36,7 @@ class Kraken:
         return all_pairs
     def perps(self):
         """Coins with a perpetual contract on Kraken: they can be traded both ways."""
-        with urllib.request.urlopen(urllib.request.Request("https://futures.kraken.com/derivatives/api/v3/tickers",headers={"User-Agent":"ATLAS-paper/7.0"}),timeout=15) as r: d=json.loads(r.read(8_000_000))
+        with urllib.request.urlopen(urllib.request.Request("https://futures.kraken.com/derivatives/api/v3/tickers",headers={"User-Agent":"ATLAS-paper/8.0"}),timeout=15) as r: d=json.loads(r.read(8_000_000))
         out={RENAME.get(b,b) for t in d.get("tickers",[]) if str(t.get("symbol","")).startswith("PF_") and not t.get("suspended") and t["symbol"].endswith("USD") for b in [t["symbol"][3:-3]]}
         if len(out)<20: raise RuntimeError("Liste des contrats incomplète")
         return out

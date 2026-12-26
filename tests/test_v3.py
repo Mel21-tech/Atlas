@@ -359,7 +359,7 @@ class Login(Base):
             self.assertEqual(call("/api/control",{"action":"pause"})[0],401);self.assertEqual(call("/api/login",{"password":"faux"})[0],403)
             st,_,h=call("/api/login",{"password":"un-vrai-mot-de-passe"});c=h["Set-Cookie"];self.assertEqual(st,200)
             for flag in ("HttpOnly","Secure","SameSite=Lax"):self.assertIn(flag,c)
-            c=c.split(";")[0];self.assertEqual(call("/api/state",cookie=c)[0],200);self.assertIn(b"PORTEFEUILLE",call("/",cookie=c)[1])
+            c=c.split(";")[0];self.assertEqual(call("/api/state",cookie=c)[0],200);self.assertIn(b'id="total"',call("/",cookie=c)[1])
             self.assertEqual(call("/api/state",cookie=c[:-2]+"zz")[0],401);self.assertFalse(S.Gate(self.store,"autre-mot-de-passe").valid(c))
             for _ in range(9):call("/api/login",{"password":"faux"})
             self.assertIn("5 minutes",call("/api/login",{"password":"un-vrai-mot-de-passe"})[1].decode())

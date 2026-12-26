@@ -111,6 +111,14 @@ class Store:
                 FROM events WHERE json_extract(data,'$.type')='VENTE' ORDER BY id""").fetchall()
             keys=("id","symbol","name","time","net","budget","fee","opened","reason","strategy","test","frame","atr","ref","bar","high","entry","risk","side","order")
             return [dict(zip(keys,r),mode="Trades éclair" if r[9] in F.SPARKS else "Trades rapides" if r[9] in F.RULES else "Paris à la baisse (4 h)" if r[-2]=="short" else "Suivi de tendance (4 h)" if r[11]==E.TREND_FRAME else "Anciennes règles (abandonnées)") for r in rows]
+    def days(self):
+        """Result of each Paris day: last value of the day minus last value of the day before."""
+        with self.lock:rows=self.db.execute("SELECT max(t),value FROM equity GROUP BY t/900 ORDER BY t").fetchall()
+        last={}
+        for t,v in rows:last[datetime.fromtimestamp(t,PARIS).strftime("%Y-%m-%d")]=v
+        out=[];before=E.START
+        for d,v in last.items():out.append([d,round(v-before,2)]);before=v
+        return out[-30:]
     def equity_range(self):
         with self.lock: return [r[0] for r in self.db.execute("SELECT value FROM equity ORDER BY t")]
 
@@ -587,24 +595,26 @@ class Service:
                         s=self.store.state();s["scan_error"]="Analyse non terminée : "+str(e)[:160];self.store.save(s,[])
                     time.sleep(3)
             time.sleep(max(.1,2.5-(time.monotonic()-t)))
-    def snapshot(self):
+    def snapshot(self,lite=False):
         with self.lock:
             now=time.time();s=self.store.state()
             if now-self.stats_cache[0]>20 or self.stats_cache[1] is None:self.stats_cache=(now,self.store.stats())
             stats=self.stats_cache[1]
             markets=[]
-            for key,meta in self.cat.items():
+            for key,meta in ({} if lite else self.cat).items():
                 q=self.quotes.get(key)
                 markets.append(dict(meta,**(q or {}),position=key in s["positions"],favorite=key in self.prefs["favorites"],banned=self.banned(key),listed=key in self.prefs["blacklist"]))
             markets.sort(key=lambda m:(not m["position"],-m.get("volume",0),m["name"]))
             positions=[]
             for k,p in s["positions"].items():
                 q=self.quotes.get(k)
-                positions.append(dict(p,symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
+                positions.append(dict({x:v for x,v in p.items() if x!="analysis"},style=p["analysis"].get("style"),symbol=k,label=label(self.cat.get(k,{}).get("base",k)),name=self.cat.get(k,{}).get("name",k),mark=s["marks"].get(k,p["entry"]),
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
-            return dict(version="7.1",fast=self.prefs["fast"],spark=self.prefs["spark"],fast_at=s.get("fast_at",0),fast_open=len(F.held(s)),fee=E.FEE,start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            slot=int(now//3600)*3600-3600;hour=dict(looked=sum(b>=slot for b,_ in self.fast_seen.values()),taken=sum(bool(p.get("fast")) and p["opened"]>=slot+3600 for p in s["positions"].values()))
+            if not hour["looked"]:hour=dict(looked=0,taken=0)
+            return dict(version="8.0",catalog=len(self.cat),hour=hour,fast=self.prefs["fast"],spark=self.prefs["spark"],fast_at=s.get("fast_at",0),fast_open=len(F.held(s)),fee=E.FEE,start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
-                        total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=markets,stats=stats,
+                        total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=None if lite else markets,stats=stats,
                         orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,analyst=self.analyst.state(),fee_share=E.FEE_SHARE,
                         scanned=s["scanned"],scan_at=s["scan_at"],scan_error=s.get("scan_error",""),interval=self.interval,day_start=s["day_start"])
     def config(self):return dict(mode=self.prefs["mode"],lev=self.prefs["leverage"],guard=self.prefs["guard"],shorts=self.prefs["shorts"],fast=self.prefs["fast"],spark=self.prefs["spark"])
@@ -654,6 +664,7 @@ class Service:
             out["replay"]=dict(short_count=len(sh),short_average=sum(sh)/len(sh) if sh else None,short_win=sum(v>0 for v in sh)/len(sh) if sh else None,all_count=len(al),all_average=sum(al)/len(al) if al else None,markets=len(r),count=len(tr),average=sum(tr)/len(tr) if tr else None,win_rate=sum(v>0 for v in tr)/len(tr) if tr else None,
                 hold=sum(x["hold"] for x in r)/len(r) if r else None,days=sum(x["days"] for x in r)/len(r) if r else None)
             out["past"]=self.past;out["past_step"]=self.past_step
+            out["days"]=self.store.days()
             return dict(out,total=E.equity(s),start=E.START,bench=s.get("bench"),fees=s["fees"],open=len(s["positions"]))
     def headlines(self):
         with self.lock:return dict(world=self.world,at=self.news_at,errors=self.news_errors,sources=[f[1] for f in N.FEEDS],
@@ -682,9 +693,9 @@ def research_csv(data,frame):
     return dict(analysis=a,rows=rows[-720:],note="Recherche CSV indépendante ; aucune position ouverte.")
 
 SESSION=90*24*3600
-PUBLIC={"/login.html","/login.js","/style.css","/manifest.webmanifest","/sw.js","/icon-180.png","/icon-192.png","/icon-512.png"}
+PUBLIC={"/login.html","/login.js","/style.css","/manifest.webmanifest","/sw.js","/icon-180.png","/icon-192.png","/icon-512.png","/archivo.woff2"}
 PRIVATE={"/index.html","/app.js"}
-TYPES={".webmanifest":"application/manifest+json",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png"}
+TYPES={".webmanifest":"application/manifest+json",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".html":"text/html; charset=utf-8",".png":"image/png",".woff2":"font/woff2"}
 class Gate:
     """Password page with a signed cookie: an iPhone home-screen app keeps it, unlike Basic Auth."""
     def __init__(self,store,password):
@@ -715,14 +726,14 @@ def make_handler(service,password):
         def log_message(self,fmt,*args): pass
         def send(self,obj,status=200,content_type="application/json; charset=utf-8",cookie=None):
             data=obj if isinstance(obj,bytes) else dumps(obj).encode()
-            zipped=len(data)>1400 and "image" not in content_type and "gzip" in self.headers.get("Accept-Encoding","")
+            zipped=len(data)>1400 and content_type[:5] not in ("image","font/") and "gzip" in self.headers.get("Accept-Encoding","")
             if zipped:data=gzip.compress(data,5)
             self.send_response(status);self.send_header("Content-Type",content_type);self.send_header("Content-Length",str(len(data)))
             if zipped:self.send_header("Content-Encoding","gzip")
             if cookie is not None:
                 secure="; Secure" if self.headers.get("X-Forwarded-Proto")=="https" else ""
                 self.send_header("Set-Cookie",f"atlas={cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION if cookie else 0}"+secure)
-            self.send_header("Cache-Control","no-store");self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("Cache-Control","public, max-age=2592000" if content_type=="font/woff2" else "no-store");self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("Content-Security-Policy","default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Referrer-Policy","no-referrer");self.end_headers();self.wfile.write(data)
         def file(self,name):
@@ -736,7 +747,7 @@ def make_handler(service,password):
                     if p.path in ("/","/index.html"):self.file("login.html")
                     else:self.send({"error":"Connexion requise"},401)
                     return
-                if p.path=="/api/state":self.send(service.snapshot())
+                if p.path=="/api/state":self.send(service.snapshot("lite" in q))
                 elif p.path=="/api/stats":self.send(service.statistics())
                 elif p.path=="/api/news":self.send(service.headlines())
                 elif p.path=="/api/push":self.send({"key":P.public(service.vapid)})
@@ -795,7 +806,7 @@ def main():
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
     if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop,svc.backtest_loop)]
-    print(f"Atlas 7.1 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    print(f"Atlas 8.0 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()

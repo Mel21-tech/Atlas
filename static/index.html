@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a1421"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" type="image/png" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atlas"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Atlas 7.1 · Simulation</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#071a2a"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" type="image/png" href="/icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Atlas"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><title>Atlas</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
 <body>
-<div class="lights" aria-hidden="true"><i class="light green"></i><i class="light blue"></i></div>
-<header><div class="brand"><svg class="logo" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M2 28 16 3 30 28H23L16 15 9 28Z" fill="#70e7c4"/></svg><div><h1>ATLAS <span>7.1</span></h1><small>Ton agent de trading, 24 h sur 24</small></div></div><div class="headright"><span id="mode" class="pill">Connexion…</span><small>Aucun ordre réel</small></div></header>
+<header><div class="brand"><svg class="logo" viewBox="0 0 32 32" width="34" height="34" aria-hidden="true"><path d="M3 19 13 4l5 7 3-4 8 12Z" fill="#f3cd74"/><path d="M7 22h18M10 25.500h12M13 29h6" stroke="#7fb8e6" stroke-width="2" stroke-linecap="round"/></svg><div><h1>Atlas</h1><small>Ton agent de trading, 24 h sur 24</small></div></div><div class="headright"><span id="mode" hidden>Connexion…</span><span id="status" class="pill">Connexion…</span></div></header>
 <main>
 <div id="connection" class="connection" role="status">Connexion au moteur…</div>
 <section id="home" class="page">
 <div id="notifyCard" class="panel notify" hidden><div><strong id="notifyTitle">Notifications</strong><p id="notifyText"></p></div><button id="notifyButton" class="primary">Activer</button></div>
-<div class="hero main"><i class="glow green" aria-hidden="true"></i><i class="glow blue" aria-hidden="true"></i><div class="topline"><span>PORTEFEUILLE FICTIF</span><span id="status" class="pill">—</span></div><div class="balance" id="total">1 000,00 $</div><div id="change" class="gain">—</div>
-<div class="chartwrap"><canvas id="equityChart" class="equity-chart" aria-label="Évolution du portefeuille comparée au Bitcoin"></canvas><i id="pulse" class="pulse" hidden></i></div><div class="legend"><span class="k1">Atlas <b id="vsAtlas">—</b></span><span class="k2"><span id="benchName">Bitcoin</span> seul <b id="vsBtc">—</b></span></div>
-<div class="metrics"><div><small>Disponible</small><b id="cash">—</b></div><div><small>Investi</small><b id="invested">—</b></div><div><small>Trades terminés</small><b id="realized">—</b></div></div></div>
-<div class="panel next"><span>Prochaine recherche de trade</span><b id="nextScan">—</b></div>
-<div class="section-title"><h2>Positions ouvertes</h2><span id="posCount">0</span></div>
+<div class="homeleft"><div class="sea"><small>Argent fictif</small><div class="balance" id="total">1 000,00 $</div><div id="change" class="gain">—</div>
+<div class="chartwrap"><canvas id="equityChart" class="equity-chart" aria-label="Évolution du portefeuille comparée au Bitcoin"></canvas><i id="pulse" class="pulse" hidden></i><div id="probe" class="probe" hidden></div></div>
+<div class="seabar"><div class="legend"><span class="k1">Atlas <b id="vsAtlas">—</b></span><span class="k2"><span id="benchName">Bitcoin</span> <b id="vsBtc">—</b></span></div><div class="ranges" role="group" aria-label="Période"><button data-range="86400">24 h</button><button data-range="604800">7 j</button><button data-range="0" class="on" aria-pressed="true">Tout</button></div></div></div>
+<div class="metrics"><div><small>Aujourd’hui</small><b id="today">—</b></div><div><small id="closedLabel">Trades terminés</small><b id="realized">—</b></div><div><small>Disponible</small><b id="cash">—</b></div><div><small>Investi</small><b id="invested">—</b></div></div></div>
+<div class="homeright"><div class="next"><div class="topline"><span>Prochaine recherche</span><b id="nextScan">—</b></div><p id="lastScan"></p><div class="hour"><i id="hourBar"></i></div></div>
+<div class="section-title"><h2>Trades en cours</h2><span><span id="posSum"></span><span id="posCount" hidden>0</span></span></div>
 <div id="positions" class="stack"></div>
 <div id="orderBox" hidden><div class="section-title"><h2>Ordres en attente</h2><span id="orderCount">0</span></div><div id="orders" class="stack"></div></div>
-<div class="section-title"><h2>Derniers événements</h2><button class="ghost" data-nav="history">Tout voir →</button></div><div id="recent" class="stack"></div>
-<details id="controls" class="panel fold"><summary>Mettre en pause ou arrêter</summary><p>La pause bloque les nouveaux trades, mais Atlas continue de protéger ceux qui sont ouverts.</p><div class="control"><button data-control="resume" class="primary">Reprendre</button><button data-control="pause">Mettre en pause</button><button data-control="stop" class="danger">Tout vendre et arrêter</button></div></details>
+<div class="section-title"><h2>Derniers trades</h2><button class="ghost" data-nav="history">Tout voir</button></div><div id="recent" class="stack"></div>
+<details id="controls" class="panel fold"><summary>Mettre en pause ou arrêter</summary><p>La pause bloque les nouveaux trades, mais Atlas continue de protéger ceux qui sont ouverts.</p><div class="control"><button data-control="resume" class="primary">Reprendre</button><button data-control="pause">Mettre en pause</button><button data-control="stop" class="danger">Tout vendre et arrêter</button></div></details></div>
 </section>
 <section id="markets" class="page" hidden>
 <div class="section-title"><h2>Marchés</h2><span id="marketCount">—</span></div>
@@ -34,7 +34,9 @@
 </section>
 <section id="stats" class="page" hidden>
 <div class="seg" role="group" aria-label="Trades"><button data-nav="history">Journal</button><button data-nav="stats" class=on>Bilan</button></div>
-<div class="hero versus"><i class="glow green" aria-hidden="true"></i><i class="glow blue" aria-hidden="true"></i><span class="eyebrow">ATLAS CONTRE BITCOIN</span><h2 id="versusTitle">—</h2><p id="versusText"></p><canvas id="versusChart" class="equity-chart tall" aria-label="Atlas comparé au Bitcoin"></canvas><div class="legend"><span class="k1">Atlas</span><span class="k2">Bitcoin acheté au départ, sans y toucher</span></div></div>
+<div class="versus"><h2 id="versusTitle">—</h2><p id="versusText"></p><canvas id="versusChart" class="equity-chart tall" aria-label="Atlas comparé au Bitcoin"></canvas><div class="legend"><span class="k1">Atlas</span><span class="k2">Bitcoin acheté au départ, sans y toucher</span></div></div>
+<div class="section-title"><h2>Jour par jour</h2><span id="daysNote"></span></div><div id="days" class="panel"></div>
+<div class="section-title"><h2>Lents, rapides, éclairs</h2></div><div id="statModes" class="panel bars"></div>
 <div class="section-title"><h2>En chiffres</h2><span id="statCount">—</span></div>
 <div id="statFacts" class="facts big"></div>
 <div class="split"><div><div class="section-title"><h2>Meilleur</h2></div><div id="bestTrade"></div></div><div><div class="section-title"><h2>Pire</h2></div><div id="worstTrade"></div></div></div>
@@ -42,7 +44,7 @@
 <div class="section-title"><h2>Pour aller plus loin</h2></div>
 <details id="pastBox" class="panel fold"><summary>Test sur deux ans<small id="pastWhen">—</small></summary><p id="pastText">—</p><canvas id="pastChart" class="equity-chart tall" hidden aria-label="Résultat du test sur le passé, comparé au Bitcoin"></canvas><div id="pastVariants" class="bars"></div><small id="pastNote"></small><div id="fastPast" hidden><h3>Trades rapides</h3><p id="fastText">—</p><div id="fastVariants" class="bars"></div></div><h3>Trades lents, ces derniers mois</h3><p id="replay">—</p></details>
 <details class="panel fold"><summary>Résultats par marché</summary><div id="statMarkets" class="bars"></div></details>
-<details class="panel fold"><summary>Résultats par type de trade</summary><h3>Type d’ordre</h3><div id="statOrders" class="bars"></div><h3>Stratégie</h3><div id="statStrategies" class="bars"></div><h3>Règles</h3><div id="statModes" class="bars"></div></details>
+<details class="panel fold"><summary>Résultats par type de trade</summary><h3>Type d’ordre</h3><div id="statOrders" class="bars"></div><h3>Stratégie</h3><div id="statStrategies" class="bars"></div></details>
 </section>
 <section id="brain" class="page" hidden>
 <div class="section-title"><h2>Actualités</h2><span id="newsAt">—</span></div>
@@ -76,6 +78,6 @@
 <div class="panel"><p id="serverInfo">—</p><button id="logout">Se déconnecter</button></div>
 <p class="note">Simulation avec de l’argent fictif. Un résultat passé ne garantit rien pour la suite.</p></section>
 </main>
-<nav aria-label="Navigation"><i id="navGlow" aria-hidden="true"></i><button data-nav="home" aria-current="page"><span>⌂</span>Accueil</button><button data-nav="history"><span>◷</span>Trades</button><button data-nav="markets"><span>▥</span>Marchés</button><button data-nav="brain"><span>✦</span>Actus</button><button data-nav="settings"><span>⚙</span>Réglages</button></nav>
+<nav aria-label="Navigation"><i id="navGlow" aria-hidden="true"></i><button data-nav="home" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17 9.500 7l3.500 5 2-3 6 8Z"/><path d="M6 21h12"/></svg>Accueil</button><button data-nav="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-6 4 3 7-8"/><path d="M15 6h5v5"/></svg>Trades</button><button data-nav="markets"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M17 4v16M12 7v12"/><rect x="5" y="8" width="4" height="7" rx="1"/><rect x="15" y="7" width="4" height="6" rx="1"/><rect x="10" y="11" width="4" height="5" rx="1"/></svg>Marchés</button><button data-nav="brain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h11v14H7a2 2 0 0 1-2-2Z"/><path d="M16 9h3v8a2 2 0 0 1-2 2M8 9h5M8 12h5M8 15h3"/></svg>Actus</button><button data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Réglages</button></nav>
 <dialog id="tradeDialog"><div class="topline"><h2 id="tradeTitle">Opération</h2><button id="closeDialog" aria-label="Fermer">×</button></div><div id="tradeDetail"></div><canvas id="tradeChart" aria-label="Graphique archivé lors de l'analyse"></canvas><small id="tradeChartNote">Graphique archivé de l'entrée · données closes</small></dialog>
 </body></html>
