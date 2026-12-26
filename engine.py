@@ -19,7 +19,7 @@ TREND_MARKETS=60     # most traded markets only
 # Rules chosen on daily prices of about 90 coins, 2014-2026 (see LISEZ-MOI.md): 20-day
 # breakouts paid in every period, 3-day ones never did, and a capped gain lost money.
 CHANNEL=120          # 4 h candles (20 days): the level to break
-EXIT=90              # 15 days: the trailing stop is the middle of this channel (better than 20 on both test periods)
+EXIT=120             # the trailing stop is the middle of this channel (15 days won on 2021-2025, lost on 2025-2026)
 CHANNEL_SHORT=60     # 10 days for bets on a fall
 HIGH=360             # 60 days: a new high over this span is a good sign
 TREND_STOP=3.0       # first stop, in ATR; then the middle of the channel

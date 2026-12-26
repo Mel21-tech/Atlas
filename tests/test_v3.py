@@ -145,7 +145,7 @@ class Flow(Base):
         self.assertIsNone(p["take"]);self.assertIsNone(p["expires"]);self.assertIn("Pas de plafond de gain",self.store.history(1)[0]["plain"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
         q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.07,ask=p["entry"]*1.07)
         self.assertEqual(E.manage(s,{"DEMO-B":up},time.time(),"x"),[]);x=p["entry"];b=[[0,x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),1] for i in range(130)]
-        E.trail(p,b);self.assertAlmostEqual(p["stop"],x*(1.129+1.040)/2);E.trail(p,b[:50]);self.assertAlmostEqual(p["stop"],x*(1.129+1.040)/2)
+        E.trail(p,b);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2);E.trail(p,b[:50]);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2)
         s=self.store.state();s["positions"]["DEMO-B"]["stop"]=1e9;self.store.save(s,[]);self.svc.quote_cycle()
         self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
         s=self.store.state();s["last_signal"]={};self.store.save(s,[])

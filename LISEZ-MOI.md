@@ -147,6 +147,17 @@ Test d'interface facultatif : installer Playwright et Chromium puis `python test
   - éclairs, 6 h au maximum : ils perdent un peu dans tous les tests.
 - **Recherche** : 408 contrats perpétuels Binance, juin 2020 à mai 2025, cryptos disparues comprises. Environ 150 règles essayées, donc une part du résultat vient du tri. Tout ce qui visait moins de quelques heures perdait, avec ou sans ordres limites.
 - **Ce que ça donne** (1 000 $, 5 $ de risque, les trois méthodes sans éclair) : cinq années gagnantes sur six, 2024 perdante. Sur juin 2023 à mai 2025 : +924 $ avec les éclairs, mais 40 % de recul en route.
-- **Échec sur la période jamais vue** : le test en ligne (prix Coinbase, 66 marchés, décembre 2024 à décembre 2026) donne -510 $ pour les trades rapides avec 5 $ de risque et 78 % de recul. Ils montaient encore jusqu'à mai 2025, fin des données de recherche, puis passent d'environ 1 309 $ à 490 $. Les trades lents gagnent +415 $ sur le même test. Depuis la 7.1, les trades rapides risquent donc 1 $ chacun : ils donnent de l'activité et des mesures réelles, pas un gain attendu.
+- **Échec sur la période jamais vue** : le test en ligne (prix Coinbase, 66 marchés, décembre 2024 à décembre 2026) donne -510 $ pour les trades rapides avec 5 $ de risque et 78 % de recul. Ils montaient encore jusqu'à mai 2025, fin des données de recherche, puis passent d'environ 1 309 $ à 490 $. Les trades lents gagnent +415 $ sur le même test. Dans la 7.1, les trades rapides risquaient donc 1 $ chacun : ils donnent de l'activité et des mesures réelles, pas un gain attendu.
 - Avec les frais du comptant, les mêmes trades perdent tout.
 - Limites de perte : 10 % sur un jour, 50 % au total.
+
+## Versions 8.0 à 8.2 : nouveau site et tri des méthodes (26 décembre 2026)
+
+- **Site** : les 1 000 $ de départ sont dessinés comme le niveau de la mer. Courbe à toucher, périodes 24 h / 7 j / tout, résultat jour par jour, journal par jour. La police Archivo est libre (licence dans `static/archivo-LICENCE.txt`).
+- **Plus léger** : la page d'accueil ne reçoit plus la liste des marchés ni les graphiques archivés à chaque rafraîchissement.
+- **Défaut corrigé** : un ordre en attente pouvait être noté deux fois pour la même bougie.
+- **Méthodes rapides** : chaque règle a été mesurée seule sur quatre périodes, de mai 2021 à mai 2025. Seules « Cassure rapide à la baisse » et « Repli dans la hausse » finissent positives sur les quatre. Les éclairs perdent sur les quatre et sont coupés par défaut.
+- **Contrôle sur décembre 2024 à décembre 2026** (prix Coinbase) : la cassure à la baisse gagne (+137 $ avec 2 $ de risque), le repli perd un peu (-70 $ avec 2 $ de risque), donc il ne risque plus que 1 $.
+- **Lents et rapides ensemble** : leurs résultats sont presque sans lien (corrélation de 0,01 à 0,06), donc les réunir améliore le rapport entre gain et recul sur 2021-2025.
+- **Essayé puis abandonné** : états du marché par modèle de Markov caché avec seuil de confiance (moins bon ou neutre), mélange de plusieurs durées de tendance, stop plus large, sortie sur 15 jours (meilleure sur 2021-2025, moins bonne sur 2025-2026), force relative, largeur du marché.
+- Environ 100 réglages de plus ont été essayés cette nuit, et la période récente a servi à choisir : elle ne compte plus comme jamais vue. Seul le direct dira la suite.

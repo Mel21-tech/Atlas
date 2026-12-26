@@ -181,14 +181,14 @@ function analysisHtml(a){
 }
 function histMatch(e){
  const filter=$('histFilter').value,day=$('histDate').value,sym=$('histSymbol').value.toLowerCase();
- return (!day||date(e.time)===day)&&(!sym||e.symbol.toLowerCase().includes(sym))&&(filter==='all'||filter===e.type||(filter==='Gain'&&e.type==='VENTE'&&e.net>0)||(filter==='Perte'&&e.type==='VENTE'&&e.net<0));
+ return (!day||date(e.time)===day)&&(!sym||e.symbol.toLowerCase().includes(sym))&&(filter==='all'||filter==='trades'&&(e.type==='ACHAT'||e.type==='VENTE')||filter===e.type||(filter==='Gain'&&e.type==='VENTE'&&e.net>0)||(filter==='Perte'&&e.type==='VENTE'&&e.net<0));
 }
 function byDay(list){
  const days=new Map(),today=date(Date.now()/1000),before=date(Date.now()/1000-86400);list.forEach(e=>{const k=date(e.time);days.has(k)?days.get(k).push(e):days.set(k,[e])});
  return [...days].map(([k,l])=>{const sold=l.filter(e=>e.type==='VENTE'),net=sold.reduce((a,e)=>a+e.net,0);return '<div class="dayhead"><span>'+(k===today?'Aujourd’hui':k===before?'Hier':esc(new Date(k+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})))+'</span>'+(sold.length?'<span class="'+statusClass(net)+'">'+esc(signed(net))+'</span>':'')+'</div><div class="stack">'+l.map(entry).join('')+'</div>'}).join('');
 }
 function renderHistory(){
- const list=journal.filter(histMatch);
+ let list=journal.filter(histMatch);if(!list.length&&!hasMore&&$('histFilter').value==='trades'&&!$('histDate').value&&!$('histSymbol').value)list=journal;
  if(put($('journal'),list.length?byDay(list):empty(hasMore?'Aucun résultat dans les événements chargés. Charge la suite si nécessaire.':'Aucune opération correspondant aux filtres.')))attachEvents($('journal'));$('more').disabled=!hasMore||journalLoading;
 }
 async function loadHistory(reset=false){
@@ -197,7 +197,7 @@ async function loadHistory(reset=false){
  try{const rows=await api('/api/history?limit=100'+(journal.length?'&before='+journal.at(-1).id:''));journal.push(...rows);journalOffset+=rows.length;hasMore=rows.length===100;}catch(e){set('eventCount','Historique indisponible')}finally{journalLoading=false;renderHistory()}
 }
 $('more').onclick=()=>loadHistory();['histDate','histSymbol','histFilter'].forEach(id=>$(id).addEventListener('input',renderHistory));
-$('filterReset').onclick=()=>{$('histDate').value='';$('histSymbol').value='';$('histFilter').value='all';renderHistory()};
+$('filterReset').onclick=()=>{$('histDate').value='';$('histSymbol').value='';$('histFilter').value='trades';renderHistory()};
 async function openEvent(id){
  try{const e=await api('/api/event?id='+encodeURIComponent(id));
  set('tradeTitle',kind(e)+' · '+(e.name||e.symbol));const a=e.analysis;

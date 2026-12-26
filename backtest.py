@@ -177,7 +177,7 @@ def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec les anciens frais (0,40 %)",dict(FEE=.004,BORROW=.0002)),("Avec les vrais arrêts de sécurité",dict(full=False)),("Sortie sur 20 jours, comme avant",dict(EXIT=120)),("Stop plus large",dict(TREND_STOP=4.)),("Mise plus grosse de moitié",dict(RISK_USD=7.5)),
+    ("Avec les anciens frais (0,40 %)",dict(FEE=.004,BORROW=.0002)),("Avec les vrais arrêts de sécurité",dict(full=False)),("Sortie sur 15 jours",dict(EXIT=90)),("Stop plus large",dict(TREND_STOP=4.)),("Mise plus grosse de moitié",dict(RISK_USD=7.5)),
     *[(f"{n} marchés",dict(top=n)) for n in (10,30,40,60,120)],
     ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),
     ("Multiplicateur choisi par Atlas, jusqu'à ×3",dict(lev="auto",AUTO=(1,1,2,3))),("Multiplicateur choisi par Atlas, jusqu'à ×5",dict(lev="auto",AUTO=(1,2,3,5)))]

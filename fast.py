@@ -1,6 +1,7 @@
 """Fast trades on 1 h candles, next to the long trends.
 
-Only the two rules that gained in each of the four periods 2021-2025 are still traded;
+Only the two rules that gained in each of the four periods 2021-2025 are still traded
+(the second one with a small stake: it lost a little in 2025-2026);
 the others stay in RULES to read old trades (see LISEZ-MOI.md, version 8.1).
 Rules chosen on 408 perpetual contracts, 2020 to May 2025, delisted coins included, on the 30
 most traded at each moment, taker fees, slippage and funding paid (see LISEZ-MOI.md).
@@ -18,6 +19,7 @@ SPARK_POS=5          # of which "éclair" trades have their own places
 NOTIONAL=3.0         # total size of the fast positions, times the portfolio
 LEVER=5.0            # margin only: the loss at the stop does not change
 RISK=2.0             # dollars lost at the stop
+SMALL=1.0            # the same, for the rules that did not gain everywhere
 SPARK_RISK=1.0
 DROP="Cassure rapide à la baisse"
 STRONG="Crypto en forme"
@@ -26,7 +28,7 @@ REBOUND="Rebond en cours"
 SPARK_UP="Éclair à la hausse"
 SPARK_DOWN="Éclair à la baisse"
 # name: (side, stop, target in stops, hours at most, dollars at risk)
-RULES={DROP:(-1,4,2,72,RISK),STRONG:(1,3,3,72,RISK),DIP:(1,5,1,24,RISK),REBOUND:(1,4,2,72,RISK),SPARK_UP:(1,3,2,6,SPARK_RISK),SPARK_DOWN:(-1,3,2,6,SPARK_RISK)}
+RULES={DROP:(-1,4,2,72,RISK),STRONG:(1,3,3,72,SMALL),DIP:(1,5,1,24,SMALL),REBOUND:(1,4,2,72,SMALL),SPARK_UP:(1,3,2,6,SPARK_RISK),SPARK_DOWN:(-1,3,2,6,SPARK_RISK)}
 SPARKS=(SPARK_UP,SPARK_DOWN)
 WHY={DROP:"le Bitcoin est faible et le prix vient de casser un plancher récent",REBOUND:"le Bitcoin rebondit et cette crypto solide vient de dépasser son plus haut de 24 h",STRONG:"cette crypto monte bien plus vite que le Bitcoin et vient de dépasser son plus haut de 7 jours",
     DIP:"le prix a reculé en 24 h alors que la tendance reste haussière",SPARK_UP:"le prix vient de bondir en une heure dans le sens de la tendance",SPARK_DOWN:"le prix vient de chuter en une heure dans le sens de la tendance"}
@@ -138,4 +140,4 @@ def run(markets,start,names=tuple(RULES),limits=None,cost=None,top=MARKETS,lots=
 def report(r,start,name):
     d=r["done"];w=sum(x[1]>0 for x in d);days=max(1,(r["curve"][-1][0]-r["curve"][0][0])/86400);mid=(r["curve"][0][0]+r["curve"][-1][0])/7200
     return dict(name=name,count=len(d),per_day=len(d)/days,net=r["net"],win=w/len(d) if d else None,drawdown=r["drawdown"],halves=[sum(x[1] for x in d if (x[0]>=mid)==k) for k in (False,True)],average=sum(x[1] for x in d)/len(d) if d else None,
-        hours=sum(x[4] for x in d)/len(d) if d else None,rules=[[k,sum(x[2]==k for x in d),sum(x[1] for x in d if x[2]==k)] for k in RULES],locks=r["locks"][0],lock_at=r["locks"][1])
+        hours=sum(x[4] for x in d)/len(d) if d else None,rules=[[k,sum(x[2]==k for x in d),sum(x[1] for x in d if x[2]==k)] for k in RULES if any(x[2]==k for x in d)],locks=r["locks"][0],lock_at=r["locks"][1])
