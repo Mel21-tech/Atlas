@@ -1,7 +1,7 @@
 """Fast trades on 1 h candles, next to the long trends.
 
-Tiny stakes on purpose: +924 $ on the years used to choose them, then heavy losses on
-June 2025 to December 2026, never seen before (see LISEZ-MOI.md).
+Only the two rules that gained in each of the four periods 2021-2025 are still traded;
+the others stay in RULES to read old trades (see LISEZ-MOI.md, version 8.1).
 Rules chosen on 408 perpetual contracts, 2020 to May 2025, delisted coins included, on the 30
 most traded at each moment, taker fees, slippage and funding paid (see LISEZ-MOI.md).
 The same rule() serves the live engine and the test on past prices.
@@ -17,7 +17,7 @@ POS=20               # fast positions at the same time
 SPARK_POS=5          # of which "éclair" trades have their own places
 NOTIONAL=3.0         # total size of the fast positions, times the portfolio
 LEVER=5.0            # margin only: the loss at the stop does not change
-RISK=1.0             # dollars lost at the stop
+RISK=2.0             # dollars lost at the stop
 SPARK_RISK=1.0
 DROP="Cassure rapide à la baisse"
 STRONG="Crypto en forme"
@@ -33,9 +33,7 @@ WHY={DROP:"le Bitcoin est faible et le prix vient de casser un plancher récent"
 def rule(f):
     """First matching rule, best one first."""
     if not f["btc50"] and f["price"]<f["low24" if f["btc7"] else "low72"]: return DROP
-    if f["btc50"] and f["price"]>f["high168"] and f["strength"]>1.5: return STRONG
     if f["btc50"] and f["btc7"] and f["up50"] and f["day"]<-1: return DIP
-    if not f["btc50"] and f["btc7"] and f["up50"] and f["price"]>f["high24"]: return REBOUND
     if f["btc50"] and f["btc7"] and f["up50"] and f["hour"]>2.5: return SPARK_UP
     if not f["btc50"] and not f["btc7"] and not f["up50"] and f["hour"]<-2.5: return SPARK_DOWN
 def series(rows,mean50=None):

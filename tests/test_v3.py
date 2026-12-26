@@ -86,7 +86,7 @@ class Quick(Base):
     def feats(self,**k):return dict(dict(price=100.,vol=.01,atr=1.,low72=90.,low24=95.,high24=105.,high168=110.,hour=0.,day=0.,week=0.,up50=True,up7=True,btc50=True,btc7=True,strength=0.),**k)
     def test_rules(self):
         r=lambda **k:F.rule(self.feats(**k))
-        self.assertIsNone(r());self.assertEqual(r(btc50=False,btc7=False,low72=101.),F.DROP);self.assertEqual(r(btc50=False,low24=101.),F.DROP);self.assertIsNone(r(btc50=False,btc7=False,low24=101.));self.assertEqual(r(btc50=False,high24=99.),F.REBOUND);self.assertIsNone(r(btc50=False,high24=99.,up50=False));self.assertIsNone(r(low72=101.));self.assertEqual(r(high168=99.,strength=2.),F.STRONG);self.assertIsNone(r(high168=99.))
+        self.assertIsNone(r());self.assertEqual(r(btc50=False,btc7=False,low72=101.),F.DROP);self.assertEqual(r(btc50=False,low24=101.),F.DROP);self.assertIsNone(r(btc50=False,btc7=False,low24=101.));self.assertIsNone(r(low72=101.));self.assertIsNone(r(high168=99.,strength=2.))
         self.assertEqual(r(day=-1.5),F.DIP);self.assertIsNone(r(day=-1.5,btc7=False));self.assertEqual(r(hour=3.),F.SPARK_UP);self.assertEqual(r(btc50=False,btc7=False,up50=False,hour=-3.),F.SPARK_DOWN)
     def test_levels_only_use_previous_candles(self):
         import random
@@ -113,6 +113,9 @@ class Quick(Base):
         for _ in range(7):self.svc.scan()
         s=self.store.state();self.assertGreaterEqual(len(F.held(s)),5);self.assertEqual(E.slow(s),{});e=self.store.history(1)[0];self.assertIn("rapide à la baisse",e["plain"]);self.svc.quote_cycle();self.svc.snapshot()
         self.assertEqual(s["last_signal"]["DEMO-A:60"],s["positions"]["DEMO-A"]["analysis"]["bar"])
+    def test_both_kinds_of_trades_add_up(self):
+        import backtest as B
+        r=B.together([(0,1000),(86400,1100),(2*86400,1050)],[(80000,1000),(100000,900)]);self.assertAlmostEqual(r["net"],-50);self.assertAlmostEqual(r["drawdown"],.05)
 class Flow(Base):
     def trade(self,sym="DEMO-B",frame=240):
         old=E.analyze;E.analyze=lambda *a:self.signal(sym);self.svc.pick=lambda:(sym,frame)
@@ -142,7 +145,7 @@ class Flow(Base):
         self.assertIsNone(p["take"]);self.assertIsNone(p["expires"]);self.assertIn("Pas de plafond de gain",self.store.history(1)[0]["plain"]);self.assertIn("remonte tout seul",self.sent()[0]["body"])
         q=dict(self.svc.quotes);up=dict(q["DEMO-B"],bid=p["entry"]*1.07,ask=p["entry"]*1.07)
         self.assertEqual(E.manage(s,{"DEMO-B":up},time.time(),"x"),[]);x=p["entry"];b=[[0,x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),x*(1+i/1000),1] for i in range(130)]
-        E.trail(p,b);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2);E.trail(p,b[:50]);self.assertAlmostEqual(p["stop"],x*(1.129+1.010)/2)
+        E.trail(p,b);self.assertAlmostEqual(p["stop"],x*(1.129+1.040)/2);E.trail(p,b[:50]);self.assertAlmostEqual(p["stop"],x*(1.129+1.040)/2)
         s=self.store.state();s["positions"]["DEMO-B"]["stop"]=1e9;self.store.save(s,[]);self.svc.quote_cycle()
         self.assertIn("Leçon",self.sent()[0]["body"]);self.assertEqual(len(self.svc.statistics()["lessons"]),1)
         s=self.store.state();s["last_signal"]={};self.store.save(s,[])

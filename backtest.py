@@ -138,7 +138,7 @@ def _run(markets,up,start,fee_share,sides,kinds,daily_reset,full,guard,lev,most=
         for sym,p in s["positions"].items():
             i=index[sym].get(t)
             if i is None: continue
-            if close>p["opened"]: E.trail(p,markets[sym]["bars"][max(0,i+1-E.CHANNEL):i+1])
+            if close>p["opened"]: E.trail(p,markets[sym]["bars"][max(0,i+1-max(E.EXIT,E.CHANNEL_SHORT)):i+1])
             row=markets[sym]["bars"][i];q[sym]=quote(row[4],markets[sym]["spread"]);u=up(close)
             if u is not None and (u if E.is_short(p) else guard and not u): alerts[sym]="marché global"
             elif t>=p["opened"]-STEP and E.shock(row,p["analysis"]["features"]["atr"],E.is_short(p)) and close>p["opened"]: alerts[sym]="grosse bougie"
@@ -177,7 +177,7 @@ def thin(c,n=240):
     k=max(1,len(c)//n);return [[int(t),round(v,2)] for t,v in c[::k]+(c[-1:] if (len(c)-1)%k else [])]
 
 VARIANTS=[("Réglages actuels",{}),("Achats seuls",dict(sides=("long",))),("Paris à la baisse seuls",dict(sides=("short",))),
-    ("Avec les anciens frais (0,40 %)",dict(FEE=.004,BORROW=.0002)),("Avec les vrais arrêts de sécurité",dict(full=False)),
+    ("Avec les anciens frais (0,40 %)",dict(FEE=.004,BORROW=.0002)),("Avec les vrais arrêts de sécurité",dict(full=False)),("Sortie sur 20 jours, comme avant",dict(EXIT=120)),("Stop plus large",dict(TREND_STOP=4.)),("Mise plus grosse de moitié",dict(RISK_USD=7.5)),
     *[(f"{n} marchés",dict(top=n)) for n in (10,30,40,60,120)],
     ("Multiplicateur ×1",dict(lev=1)),("Multiplicateur ×2",dict(lev=2)),("Multiplicateur ×3",dict(lev=3)),
     ("Multiplicateur choisi par Atlas, jusqu'à ×3",dict(lev="auto",AUTO=(1,1,2,3))),("Multiplicateur choisi par Atlas, jusqu'à ×5",dict(lev="auto",AUTO=(1,2,3,5)))]
@@ -196,10 +196,19 @@ def quick(db,job,start,now,cfg):
         if m["base"]=="BTC": btc={rows[0][0]//3600+i:x for i,x in enumerate(feats) if x}
         mk[m["symbol"]]=Q.pack(rows[0][0]//3600,rows,feats,flow,btc)
     every=tuple(k for k in Q.RULES if (cfg.get("spark",True) or k not in Q.SPARKS) and (cfg.get("shorts",True) or Q.RULES[k][0]>0));s0=start//3600;out=[]
-    for name,kw in [("Trades rapides, réglages actuels",{}),("Sans les éclairs",dict(names=tuple(k for k in every if k not in Q.SPARKS))),("Avec les vrais arrêts de sécurité",dict(limits=E.limits("auto"))),("Mise doublée",dict(lots=2.0)),("Mise divisée par deux",dict(lots=.5)),("20 marchés",dict(top=20)),("50 marchés",dict(top=50)),("Avec les anciens frais (0,40 %)",dict(cost=.009))]:
+    for name,kw in [("Trades rapides, réglages actuels",{}),("Sans les éclairs",dict(names=tuple(k for k in every if k not in Q.SPARKS))) if cfg.get("spark",True) else ("Avec les éclairs en plus",dict(names=tuple(k for k in Q.RULES if k in every or k in Q.SPARKS))),("Avec les vrais arrêts de sécurité",dict(limits=E.limits("auto"))),("Mise doublée",dict(lots=2.0)),("Mise divisée par deux",dict(lots=.5)),("20 marchés",dict(top=20)),("50 marchés",dict(top=50)),("Avec les anciens frais (0,40 %)",dict(cost=.009))]:
         r=Q.run(mk,s0,**dict(dict(names=every),**kw));out.append(Q.report(r,s0,name))
-        if name.startswith("Trades"): curve=thin(r["curve"]);months=sorted([k,*v] for k,v in by_month(r["done"]).items())
-    return dict(variants=out,curve=curve,months=months,markets=len(mk))
+        if name.startswith("Trades"): full=[(int(t),v) for t,v in r["curve"]];curve=thin(r["curve"]);months=sorted([k,*v] for k,v in by_month(r["done"]).items())
+    return dict(variants=out,curve=curve,full=full,months=months,markets=len(mk))
+def together(slow,fast):
+    """Both kinds of trades on one account of 1 000 $, day by day."""
+    a={int(t)//86400:v for t,v in slow};b={int(t)//86400:v for t,v in fast};last=[E.START,E.START];curve=[]
+    for d in sorted(set(a)|set(b)):
+        last=[a.get(d,last[0]),b.get(d,last[1])];curve.append((d*86400,last[0]+last[1]-E.START))
+    peak=E.START;draw=0.0
+    for _,v in curve:peak=max(peak,v);draw=max(draw,1-v/peak)
+    week=[y[1]-x[1] for x,y in zip(curve[::7],curve[7::7])];day=[y[1]-x[1] for x,y in zip(curve,curve[1:])]
+    return dict(net=curve[-1][1]-E.START,drawdown=draw,curve=thin(curve),good_days=sum(x>0 for x in day)/max(1,len(day)),good_weeks=sum(x>0 for x in week)/max(1,len(week)))
 def by_month(done):
     out={}
     for x in done: g=out.setdefault(time.strftime("%Y-%m",time.gmtime(x[0]*3600)),[0,0.0]);g[0]+=1;g[1]+=x[1]
@@ -228,7 +237,7 @@ def main(job,out):
         orders=[[k,*v[:2]] for k,v in split(main_run,lambda e:e["order"]).items()])
     if cfg.get("fast",True):
         progress("trades rapides");markets.clear()
-        try: res["fast"]=quick(db,job,start,now,cfg)
+        try: res["fast"]=quick(db,job,start,now,cfg);res["total"]=together(main_run["curve"],res["fast"].pop("full"))
         except Exception as e: print("Test des trades rapides :",repr(e)[:200],flush=True)
     with open(out+".tmp","w") as f: json.dump(res,f,ensure_ascii=False)
     os.replace(out+".tmp",out)

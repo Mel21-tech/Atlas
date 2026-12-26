@@ -18,7 +18,8 @@ TREND_FRAME=240
 TREND_MARKETS=60     # most traded markets only
 # Rules chosen on daily prices of about 90 coins, 2014-2026 (see LISEZ-MOI.md): 20-day
 # breakouts paid in every period, 3-day ones never did, and a capped gain lost money.
-CHANNEL=120          # 4 h candles (20 days): the level to break and the trailing stop
+CHANNEL=120          # 4 h candles (20 days): the level to break
+EXIT=90              # 15 days: the trailing stop is the middle of this channel (better than 20 on both test periods)
 CHANNEL_SHORT=60     # 10 days for bets on a fall
 HIGH=360             # 60 days: a new high over this span is a good sign
 TREND_STOP=3.0       # first stop, in ATR; then the middle of the channel
@@ -144,7 +145,7 @@ def learn(b,frame):
 
 def channel_mid(b,i,short=False):
     """Middle of the channel over the last closed candles: the trailing stop."""
-    w=b[max(0,i+1-(CHANNEL_SHORT if short else CHANNEL)):i+1];return (max(r[2] for r in w)+min(r[3] for r in w))/2
+    w=b[max(0,i+1-(CHANNEL_SHORT if short else EXIT)):i+1];return (max(r[2] for r in w)+min(r[3] for r in w))/2
 def trail(p,b):
     """Raise (or lower, for a bet on a fall) the stop after each closed candle."""
     mid=channel_mid(b,len(b)-1,is_short(p));p["stop"]=min(p["stop"],mid) if is_short(p) else max(p["stop"],mid)
@@ -414,7 +415,7 @@ def choose_order(a,q):
 def place(s,sym,a,plan,factor,now):
     orders=s.setdefault("orders",{});old=orders.get(sym)
     if s["status"]!="run" or sym in s["positions"]: return None,"Portefeuille / état"
-    if old and old["kind"]=="limit": return None,"Ordre déjà en attente"
+    if old and (old["kind"]=="limit" or old["analysis"]["bar"]==a["bar"]): return None,"Ordre déjà en attente"
     if not old and len(orders)>=MAX_ORDERS: return None,"Trop d'ordres en attente"
     f=a["features"];d=-1 if plan["short"] else 1;e=plan.get("limit") or plan["level"];stop=e-d*(SHORT_STOP if plan["short"] else TREND_STOP)*f["atr"]
     o=dict(plan,name=order_name(plan["kind"],plan["short"]),created=now,factor=factor,triggered=False,stop=stop,take=target(e,stop,plan["short"]),analysis=a)

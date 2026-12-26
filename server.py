@@ -131,7 +131,7 @@ END={"Take profit":"l'objectif est atteint","Stop loss":"le prix a touché le se
 # Every losing trade gets one cause and the rule that now prevents or limits it.
 LESSONS={
     "calme":("le marché ne bougeait pas assez pour payer les frais.","Marché trop calme","Atlas exige maintenant un minimum de mouvement et écarte les jetons collés au dollar."),
-    "rapide":("le mouvement attendu n'est pas venu.","Signal rapide raté","La perte de chaque trade rapide est fixée d'avance : environ 1 $."),
+    "rapide":("le mouvement attendu n'est pas venu.","Signal rapide raté","La perte de chaque trade rapide est fixée d'avance : environ 2 $."),
     "court":("le trade était trop court, les frais pèsent trop lourd.","Trade trop court","Atlas ne trade plus que sur 4 h, pour viser des mouvements bien plus grands que les frais."),
     "tard":("l'achat est arrivé trop longtemps après le signal.","Achat trop tardif","Si le prix a déjà filé depuis le signal, Atlas laisse passer."),
     "rendu":("le trade était gagnant, puis il a tout rendu.","Gain rendu","Le stop remonte avec le prix, mais assez loin pour laisser vivre la tendance."),
@@ -201,7 +201,7 @@ class Service:
         self.lock=threading.RLock();self.started=time.time()
         self.fail_since=None;self.alerted=False;self.scan_alerted=False;self.scan_beat=time.time();self.last_beat=store.state()["heartbeat"]
         self.items=store.news();self.world=N.climate(self.items,store.get("tension",[]),time.time());self.news_at=0;self.news_errors={}
-        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True,leverage=1,mode="prudent",fast=True,spark=True),**store.get("prefs",{}));E.set_mode(self.prefs["mode"])
+        self.prefs=dict(dict(favorites=[],blacklist=[],memes=False,guard=True,shorts=True,leverage=1,mode="prudent",fast=True,spark=False),**store.get("prefs",{}));E.set_mode(self.prefs["mode"])
         self.analyst=A.Analyst(store,"" if demo else None);self.past=None;self.past_step="";self.data=None
         self.sources=D.Sources(store);self.seen={};self.health={};self.replays=store.get("replays55",{});self.regime={};self.regime_at=0;self.outbox=queue.Queue(maxsize=200);self.stats_cache=(0,None)
         self.vapid=store.get("vapid")
@@ -612,7 +612,7 @@ class Service:
                     fresh=bool(q and now-q["at"]<90),net=E.settle(p,s["marks"].get(k,p["entry"]))[2]-p["budget"]))
             slot=int(now//3600)*3600-3600;hour=dict(looked=sum(b>=slot for b,_ in self.fast_seen.values()),taken=sum(bool(p.get("fast")) and p["opened"]>=slot+3600 for p in s["positions"].values()))
             if not hour["looked"]:hour=dict(looked=0,taken=0)
-            return dict(version="8.0",catalog=len(self.cat),hour=hour,fast=self.prefs["fast"],spark=self.prefs["spark"],fast_at=s.get("fast_at",0),fast_open=len(F.held(s)),fee=E.FEE,start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
+            return dict(version="8.1",catalog=len(self.cat),hour=hour,fast=self.prefs["fast"],spark=self.prefs["spark"],fast_at=s.get("fast_at",0),fast_open=len(F.held(s)),fee=E.FEE,start=E.START,bench=s.get("bench"),bench_name="DEMO-A" if self.demo else "Bitcoin",max_positions=E.MAX_POS,max_exposure=E.MAX_EXPOSURE,position_cap=E.TREND_CAP,risk_usd=E.RISK_USD,gain_usd=E.GAIN_USD,memes=self.prefs["memes"],guard=self.prefs["guard"],mode=self.prefs["mode"],lock=s.get("lock"),leverage=self.prefs["leverage"],leverages=E.LEVERAGES,limits=E.limits(self.prefs["leverage"]),shorts=self.prefs["shorts"],market_up=self.market_up(now),
                         news=dict(self.world,at=self.news_at,errors=self.news_errors),devices=len(self.store.get("subs",[])),demo=self.demo,at=now,heartbeat=s["heartbeat"],last_error=s["last_error"],status=s["status"],cash=s["cash"],
                         total=E.equity(s),fees=s["fees"],peak=s["peak"],positions=positions,markets=None if lite else markets,stats=stats,
                         orders=[dict({k:v for k,v in o.items() if k!="analysis"},symbol=k2,label=label(self.cat.get(k2,{}).get("base",k2)),mark=self.quotes.get(k2,{}).get("last")) for k2,o in s.get("orders",{}).items()],fear=self.sources.fear.get("value"),coins=len(self.sources.coins.get("list",{})),source_error=self.sources.error,analyst=self.analyst.state(),fee_share=E.FEE_SHARE,
@@ -624,7 +624,7 @@ class Service:
             return [dict(symbol=k,base=self.cat[k]["base"],name=label(self.cat[k]["base"]),price=(q:=self.quotes[k])["last"],spread=(q["ask"]-q["bid"])/q["bid"],volume=q["volume"],shortable=self.cat[k]["shortable"],category=self.cat[k]["category"]) for k in ok]
     def backtest_loop(self):
         """Real test on two years of prices, weekly, in a separate low-priority process."""
-        out=Path(self.data)/"backtest-71.json"
+        out=Path(self.data)/"backtest-81.json"
         try:self.past=json.loads(out.read_text())
         except (OSError,ValueError):pass
         while self.running:
@@ -751,7 +751,7 @@ def make_handler(service,password):
                 elif p.path=="/api/stats":self.send(service.statistics())
                 elif p.path=="/api/news":self.send(service.headlines())
                 elif p.path=="/api/push":self.send({"key":P.public(service.vapid)})
-                elif p.path=="/api/history":self.send(service.store.history(min(200,max(1,int(q.get("limit",[50])[0]))),max(0,int(q.get("offset",[0])[0])),int(q["before"][0]) if "before" in q else None))
+                elif p.path=="/api/history":self.send([{k:v for k,v in e.items() if k!="analysis"} for e in service.store.history(min(200,max(1,int(q.get("limit",[50])[0]))),max(0,int(q.get("offset",[0])[0])),int(q["before"][0]) if "before" in q else None)])
                 elif p.path=="/api/event":
                     e=service.store.event(int(q["id"][0]));self.send(e or {"error":"Introuvable"},200 if e else 404)
                 elif p.path=="/api/chart":self.send(service.chart(q["symbol"][0],int(q["frame"][0])))
@@ -806,7 +806,7 @@ def main():
     threading.Thread(target=svc.scan_loop,daemon=True).start()
     threading.Thread(target=svc.push_loop,daemon=True).start()
     if not demo:[threading.Thread(target=x,daemon=True).start() for x in (svc.news_loop,svc.sources_loop,svc.backtest_loop)]
-    print(f"Atlas 8.0 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
+    print(f"Atlas 8.1 · simulation {'DÉMO' if demo else 'Kraken lecture seule'} · http://{args.host}:{args.port}",flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass
     finally:svc.running=False;server.server_close()
